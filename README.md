@@ -27,7 +27,7 @@ The session summary is the only interface between the pipeline and the client. T
 
 The pipeline writes summaries only after validating them. Drafts are written to a staging folder first and promoted from there.
 
-The mapping file `data/mapping.json` is also written by the pipeline. It has two parts: `types`, the list of Object types, and `themes`, which maps each theme label to an Object type. A theme that is missing from `themes` is assigned an Object type at random, and the result is written back to the file. Users may edit the file by hand.
+The mapping file `data/mapping.json` is also written by the pipeline. It has two parts: `types`, the list of Object types, and `themes`, which maps each theme label to an Object type. A theme that is missing from `themes` is assigned an Object type by a hash of the theme label, and the result is written back to the file. Users may edit the file by hand.
 
 The client reads these files and does not call any AI model. Object details (size, height, and so on) and Lot positions are computed by the client from the raw values in the summary and the mapping file. They are not stored.
 

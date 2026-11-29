@@ -21,7 +21,7 @@ Read `README.md` first. It holds the settled decisions and the open questions.
 - `src/pipeline/`: the pipeline CLI. Adapters for raw logs, validation, staging and promotion, and the mapping file.
 - `src/client/`: the client. Code that reads session summaries and renders the world.
 - `tests/pipeline/` and `tests/client/`: tests, mirroring `src/`.
-- `.agents/skills/`: the summarizing skill. It is kept here once and linked into each agent CLI (Claude Code, Codex, pi).
+- `skill/`: the summarizing skill. It is kept here once and linked into each agent CLI (Claude Code, Codex, pi). `.agents/skills/` holds the skills used for developing this project, not the summarizing skill.
 - `data/`: local only, excluded in `.git/info/exclude`.
   - `data/staging/`: drafts written by agents, one directory per session.
   - `data/summaries/<id>/`: promoted sessions. Each holds `summary.json` and its SVG images.
