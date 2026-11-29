@@ -37,11 +37,10 @@ export function paintCard({ minX, maxX, minZ, maxZ }) {
   return svg;
 }
 
-// stage: { flat: [markup], standers: [{ key, at, build, live }] }
-export function buildStage({ visible, results, style = DEFAULT_STYLE }) {
-  for (const id of visible) {
-    if (!Object.hasOwn(DRAWERS, id)) throw new Error(`unknown layer "${id}"`);
-  }
+// The flat markup: the base card, then the layers drawn flat, in paint order. It depends on the camera and the data
+// only, so the page builds it once per camera key.
+export function buildFlat({ visible, results }) {
+  checkLayers(visible);
   const terrain = visible.includes('ground');
   const flat = [paintCard(results.base.bounds)];
   for (const id of visible) {
@@ -54,11 +53,28 @@ export function buildStage({ visible, results, style = DEFAULT_STYLE }) {
     if (!DRAWERS[id].guide || terrain) continue;
     flat.push(DRAWERS[id].paint(results[id], results));
   }
+  return flat.filter(Boolean);
+}
+
+// The parts that stand on the ground, ordered by the painter. The moving ones carry a live build.
+export function buildStanders({ visible, results, style = DEFAULT_STYLE }) {
+  checkLayers(visible);
   const standers = [];
   for (const id of visible) {
     if (!stands(id)) continue;
     const drawn = DRAWERS[id].paint(results[id], results, style);
     if (Array.isArray(drawn)) standers.push(...drawn);
   }
-  return { flat: flat.filter(Boolean), standers };
+  return standers;
+}
+
+// stage: { flat: [markup], standers: [{ key, at, build, live }] }
+export function buildStage({ visible, results, style = DEFAULT_STYLE }) {
+  return { flat: buildFlat({ visible, results }), standers: buildStanders({ visible, results, style }) };
+}
+
+function checkLayers(visible) {
+  for (const id of visible) {
+    if (!Object.hasOwn(DRAWERS, id)) throw new Error(`unknown layer "${id}"`);
+  }
 }

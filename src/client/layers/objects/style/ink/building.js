@@ -2,6 +2,8 @@
    windows with a glint and glazing bars, a door, a shopfront with an awning for a shop or a cafe, a stone base — then
    the roof with its tiles, ridge and chimney. The building is drawn in its own frame (x along its length, y across it,
    z up) and turned onto the ground by `turn`, so a building on a street faces the road.
+   Roofs: a rectangle takes a gabled or a hipped roof (or stays flat); an L or a notch takes one pitched roof per wing.
+   Facades: a cornice, pilasters, shutters and a balcony, each chosen per building from its seed.
    The elevation vocabulary follows the pocket-city kit (PolyForm Noncommercial 1.0.0, April Zhu); see NOTICE.md. */
 import {
   CERAMIC, DARK, Dv, INK, METAL, P as project, castShadow, dot, edge, mix, norm, pd, shape, sub, tone, unitsPerPx, vis,
@@ -16,6 +18,82 @@ export function frameOf({ x, z, turn = 0 }) {
     W: ([a, b, h]) => [x + a * c - b * s, z + a * s + b * c, h],
     N: ([a, b, h]) => [a * c - b * s, a * s + b * c, h],
   };
+}
+
+// A stable number in [0, 1) from a seed and a salt: each choice (roof, facade feature, bay) gets its own draw.
+export function unitHash(seed, salt) {
+  let h = Math.imul((seed ^ Math.imul(salt + 1, 0x27d4eb2d)) | 0, 0x9e3779b1);
+  h ^= h >>> 15;
+  h = Math.imul(h, 0x85ebca6b);
+  h ^= h >>> 13;
+  return (h >>> 0) / 4294967296;
+}
+
+// The roof of an Object's building: 'gabled' or 'hipped' for a rectangle, 'wings' (one pitched roof per wing) for an
+// L or a notch, and 'flat' (a parapet) for some of each. Chosen from the seed, so neighbours differ.
+export function roofKind(ring, seed) {
+  const r = unitHash(seed, 6);
+  if (r < 0.25) return 'flat';
+  if (ring.length !== 4) return 'wings';
+  return r < 0.65 ? 'gabled' : 'hipped';
+}
+
+// The facade features of one building. Each is drawn only when the wall is wide enough (the detail flag).
+export function facadeFor(seed) {
+  return {
+    cornice: unitHash(seed, 1) < 0.5,
+    pilasters: unitHash(seed, 2) < 0.35,
+    shutters: unitHash(seed, 3) < 0.5,
+    balcony: unitHash(seed, 4) < 0.3,
+  };
+}
+
+// The bay edges along a wall of length len: `bays` bays whose widths vary by up to 12% around even, by seed.
+export function bayEdges(len, bays, seed) {
+  if (bays <= 1) return [0, len];
+  const widths = Array.from({ length: bays }, (_, i) => 1 + 0.12 * (unitHash(seed, 10 + i) * 2 - 1));
+  const total = widths.reduce((a, b) => a + b, 0);
+  const edges = [0];
+  let acc = 0;
+  for (const w of widths) {
+    acc += w;
+    edges.push(len * acc / total);
+  }
+  return edges;
+}
+
+// Whether a point of the ring's plane lies inside the ring (even-odd rule).
+export function insideRing(ring, [px, py]) {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i], [xj, yj] = ring[j];
+    if ((yi > py) !== (yj > py) && px < (xj - xi) * (py - yi) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+// The rectangles that make up an L or a notch: each vertical slab between two x values, split where the plan's
+// interior has gaps, with slabs of the same y-range joined. Returns [{ x0, y0, x1, y1 }], one per wing.
+export function wingsOf(ring) {
+  const xs = [...new Set(ring.map((p) => p[0]))].sort((a, b) => a - b);
+  const wings = [];
+  for (let i = 0; i < xs.length - 1; i++) {
+    const xm = (xs[i] + xs[i + 1]) / 2;
+    const ys = [];
+    for (let k = 0; k < ring.length; k++) {
+      const a = ring[k], b = ring[(k + 1) % ring.length];
+      if (a[1] !== b[1] || Math.min(a[0], b[0]) >= xm || Math.max(a[0], b[0]) <= xm) continue;
+      ys.push(a[1]);
+    }
+    ys.sort((p, q) => p - q);
+    for (let k = 0; k + 1 < ys.length; k += 2) {
+      const y0 = ys[k], y1 = ys[k + 1];
+      const open = wings.find((w) => w.x1 === xs[i] && w.y0 === y0 && w.y1 === y1);
+      if (open) open.x1 = xs[i + 1];
+      else wings.push({ x0: xs[i], y0, x1: xs[i + 1], y1 });
+    }
+  }
+  return wings;
 }
 
 // The walls of a ring (local, counter-clockwise): each edge with its outward normal (local) and its length.
@@ -38,6 +116,11 @@ const at = (face, u, h) => [
   face.a[1] + (face.b[1] - face.a[1]) / face.len * u,
   h,
 ];
+// A point on a face, pushed out along its normal by d.
+const out = (face, u, h, d) => {
+  const p = at(face, u, h);
+  return [p[0] + face.n[0] * d, p[1] + face.n[1] * d, p[2]];
+};
 const rect = (face, u0, h0, u1, h1) => [at(face, u0, h0), at(face, u1, h0), at(face, u1, h1), at(face, u0, h1)];
 
 // One framed window. The bars are skipped when the pane is too small to show them.
@@ -54,39 +137,86 @@ function window_(g, face, u, h, w, hh, P, bars) {
   return s;
 }
 
+// A pair of shutters, one either side of a window, on the wall.
+function shutters(g, face, u, h, w, hh, P, sw) {
+  const gap = 0.012;
+  return [u - gap - sw, u + w + gap].map((x0) => g.S(rect(face, x0, h, x0 + sw, h + hh), P.fascia, 0.6)).join('');
+}
+
+// A small balcony in front of a window: a deck projecting from the wall, with a rail of posts and a top rail.
+function balcony(g, face, P, u, h, w, rail) {
+  const d = 0.075, deck = 0.025;
+  const u0 = u - 0.03, u1 = u + w + 0.03;
+  let s = g.S([out(face, u0, h, 0), out(face, u1, h, 0), out(face, u1, h, d), out(face, u0, h, d)], mix(P.trim, CERAMIC.l, 0.25), 0.7);
+  s += g.S([out(face, u0, h - deck, d), out(face, u1, h - deck, d), out(face, u1, h, d), out(face, u0, h, d)], P.trim, 0.7);
+  s += g.E(out(face, u0, h + rail, d), out(face, u1, h + rail, d), INK, 0.5);
+  for (let k = 0; k <= 3; k++) {
+    const t = u0 + (u1 - u0) * k / 3;
+    s += g.E(out(face, t, h, d), out(face, t, h + rail, d), INK, 0.35);
+  }
+  return s;
+}
+
+// A band that projects from the wall (a cornice): its front, and a lighter top.
+function projectingBand(g, face, h0, h1, d, colour) {
+  const front = [out(face, 0, h0, d), out(face, face.len, h0, d), out(face, face.len, h1, d), out(face, 0, h1, d)];
+  const top = [at(face, 0, h1), at(face, face.len, h1), out(face, face.len, h1, d), out(face, 0, h1, d)];
+  return g.S(front, colour, 0.7) + g.S(top, mix(colour, CERAMIC.l, 0.3), 0.6);
+}
+
+// Pilasters: a narrow projecting strip at each end of a wall.
+function pilasters(g, face, P, { from, to, width, d }) {
+  let s = '';
+  for (const u0 of [0, face.len - width]) {
+    s += g.S([out(face, u0, from, d), out(face, u0 + width, from, d), out(face, u0 + width, to, d), out(face, u0, to, d)], P.trim, 0.6);
+  }
+  return s;
+}
+
 // The elevation of one wall: base course, storey bands, windows, a door, and a shopfront when the wall carries one.
-function elevation(g, face, P, { wallH, floors, shop, bays, detail }) {
+// The facade features (shutters, a balcony) are drawn only when the detail flag is on.
+function elevation(g, face, P, { wallH, floors, shop, bays, detail, facade, seed }) {
   const floorH = wallH / floors;
   let s = '';
   // stone base and a band under the eaves
   s += g.S(rect(face, 0, 0, face.len, Math.min(floorH * 0.34, wallH * 0.16)), P.stone, 0.8);
   s += g.S(rect(face, 0, wallH - floorH * 0.12, face.len, wallH), P.trim, 0.8);
   const shopH = shop ? floorH * 0.94 : 0;
-  const bay = face.len / bays;
-  const winW = Math.min(bay * 0.52, floorH * 0.62), winH = floorH * 0.44;
+  const edges = bayEdges(face.len, bays, seed);
   for (let j = 0; j < floors; j++) {
     const base = j * floorH;
     if (j > 0) s += g.S(rect(face, 0, base - floorH * 0.05, face.len, base), mix(P.trim, P.wall, 0.4), 0.6);
     if (j === 0 && shop) continue;
     for (let i = 0; i < bays; i++) {
-      const u = i * bay + (bay - winW) / 2;
+      const b0 = edges[i], bw = edges[i + 1] - b0;
+      const winW = Math.min(bw * 0.52, floorH * 0.62), winH = floorH * 0.44;
+      const u = b0 + (bw - winW) / 2;
       if (j === 0) {
         const door = i === Math.floor(bays / 2) || bays === 1;
-        const dw = Math.min(bay * 0.42, 0.3), dx = u + (winW - dw) / 2;
+        const dw = Math.min(bw * 0.42, 0.3), dx = u + (winW - dw) / 2;
         s += g.S(rect(face, dx - 0.014, 0, dx + dw + 0.014, floorH * 0.62), P.trim, 0.9);
         s += g.S(rect(face, dx, 0, dx + dw, floorH * 0.58), P.door, 0.8);
         s += g.S(rect(face, dx + dw * 0.58, floorH * 0.24, dx + dw * 0.86, floorH * 0.34), P.glass, 0);
         if (!door) s += window_(g, face, u, floorH * 0.24, winW, winH, P, g.detail);
-      } else s += window_(g, face, u, base + floorH * 0.28, winW, winH, P, g.detail);
+      } else {
+        const wy = base + floorH * 0.28;
+        s += window_(g, face, u, wy, winW, winH, P, g.detail);
+        const sw = winW * 0.36;
+        if (detail && facade.shutters && (bw - winW) / 2 >= sw + 0.03) s += shutters(g, face, u, wy, winW, winH, P, sw);
+        if (detail && facade.balcony && j % 2 === 1 && i === Math.floor(bays / 2)) {
+          s += balcony(g, face, P, u, base + floorH * 0.2, winW, floorH * 0.16);
+        }
+      }
     }
   }
   if (shop) {
     // a lit shopfront: fascia band, glazing, mullions, and goods on the shelves behind the glass
     s += g.S(rect(face, 0, 0, face.len, shopH), mix(P.fascia, CERAMIC.l, 0.1), 0.8);
     for (let i = 0; i < bays; i++) {
-      const u = i * bay + bay * 0.1;
-      s += g.S(rect(face, u, shopH * 0.16, u + bay * 0.8, shopH * 0.68), mix(P.glass, CERAMIC.l, 0.35), 0.7);
-      s += g.S(rect(face, u + bay * 0.33, shopH * 0.16, u + bay * 0.37, shopH * 0.68), P.trim, 0);
+      const b0 = edges[i], bw = edges[i + 1] - b0;
+      const u = b0 + bw * 0.1;
+      s += g.S(rect(face, u, shopH * 0.16, u + bw * 0.8, shopH * 0.68), mix(P.glass, CERAMIC.l, 0.35), 0.7);
+      s += g.S(rect(face, u + bw * 0.33, shopH * 0.16, u + bw * 0.37, shopH * 0.68), P.trim, 0);
     }
     s += g.S(rect(face, 0, shopH * 0.7, face.len, shopH * 0.86), P.ink, 0.7);
   }
@@ -133,23 +263,47 @@ export function signInk(face, shopH, name, W) {
   return `<label text="${encodeURIComponent(name)}" x="${mid2[0]}" y="${mid2[1]}" angle="${angle}" size="${size}" width="${width}" fill="${CERAMIC.l}"/>`;
 }
 
-// Roof planes for a rectangle running along x, overhanging the walls by `eaves`.
-function gableRoof(g, x0, y0, x1, y1, wallH, roofH, P, texture) {
+// A pitched roof over one box (x0, y0, x1, y1 in the building's frame), overhanging the walls by a little. The ridge runs
+// along the box's longer side. hipped: four slopes, with the ends cut back to the ridge; otherwise two slopes and a gable
+// at each end. outside(p) says whether a point of the ring's plane lies outside the building, so a gable is drawn only
+// where it closes the building's wall and never inside an L or a notch.
+function pitchedRoof(g, box, wallH, roofH, P, texture, { hipped = false, outside = () => true }) {
+  // Work in a canonical frame where the ridge runs along x; Q maps it to the building's frame and back.
+  const across = box.x1 - box.x0 < box.y1 - box.y0;
+  const Q = across ? (p) => [p[1], p[0], p[2]] : (p) => p;
+  const gq = {
+    S: (pts, c, w) => g.S(pts.map(Q), c, w),
+    E: (a, b, c, w) => g.E(Q(a), Q(b), c, w),
+    T: (n, m) => g.T(Q(n), m),
+    vis: (n) => g.vis(Q(n)),
+    sheet: (quad, tex, u, v) => g.sheet(quad.map(Q), tex, Q(u), Q(v)),
+  };
+  const [x0, y0, x1, y1] = across ? [box.y0, box.x0, box.y1, box.x1] : [box.x0, box.y0, box.x1, box.y1];
   const e = 0.06, ridgeY = (y0 + y1) / 2, span = (y1 - y0) / 2;
   const zE = wallH - e * (roofH / span), zR = wallH + roofH;
-  const A = [[x0 - e, y0 - e, zE], [x1 + e, y0 - e, zE], [x1 + e, ridgeY, zR], [x0 - e, ridgeY, zR]];
-  const B = [[x1 + e, y1 + e, zE], [x0 - e, y1 + e, zE], [x0 - e, ridgeY, zR], [x1 + e, ridgeY, zR]];
-  let s = '';
-  for (const [q, n] of [[A, [0, -span, roofH * span]], [B, [0, span, roofH * span]]]) {
-    if (!g.vis(n)) continue;
-    s += g.S(q, g.T(n, P.roofMat), 0.7);
-    if (texture) s += g.sheet(q, texture, [q[1][0] - q[0][0], q[1][1] - q[0][1], 0], [q[0][0] - q[3][0], q[0][1] - q[3][1], q[0][2] - q[3][2]]);
+  const mx = (x0 + x1) / 2;
+  const rx0 = hipped ? Math.min(x0 + span, mx) : x0 - e, rx1 = hipped ? Math.max(x1 - span, mx) : x1 + e;
+  const A = [[x0 - e, y0 - e, zE], [x1 + e, y0 - e, zE], [rx1, ridgeY, zR], [rx0, ridgeY, zR]];
+  const B = [[x1 + e, y1 + e, zE], [x0 - e, y1 + e, zE], [rx0, ridgeY, zR], [rx1, ridgeY, zR]];
+  const slopes = [[A, [0, -span, roofH * span]], [B, [0, span, roofH * span]]];
+  if (hipped) {
+    slopes.push([[[x0 - e, y1 + e, zE], [x0 - e, y0 - e, zE], [rx0, ridgeY, zR]], [-span, 0, roofH * span]]);
+    slopes.push([[[x1 + e, y0 - e, zE], [x1 + e, y1 + e, zE], [rx1, ridgeY, zR]], [span, 0, roofH * span]]);
   }
-  s += g.E([x0 - e, ridgeY, zR + 0.012], [x1 + e, ridgeY, zR + 0.012], mix(P.roof, DARK.m, 0.4), 0.06);
-  // the two gable ends
-  for (const [x, n] of [[x0, [-1, 0, 0]], [x1, [1, 0, 0]]]) {
-    if (!g.vis(n)) continue;
-    s += g.S([[x, y0, wallH], [x, y1, wallH], [x, ridgeY, zR - 0.02]], g.T(n, P.wallMat), 0.7);
+  let s = '';
+  for (const [q, n] of slopes) {
+    if (!gq.vis(n)) continue;
+    s += gq.S(q, gq.T(n, P.roofMat), 0.7);
+    if (texture) s += gq.sheet(q, texture, [q[1][0] - q[0][0], q[1][1] - q[0][1], 0], [q[0][0] - q[q.length - 1][0], q[0][1] - q[q.length - 1][1], 0]);
+  }
+  if (rx1 > rx0) s += gq.E([rx0, ridgeY, zR + 0.012], [rx1, ridgeY, zR + 0.012], mix(P.roof, DARK.m, 0.4), 0.06);
+  if (!hipped) {
+    // the two gable ends, where the building has a wall to close
+    for (const [x, n] of [[x0, [-1, 0, 0]], [x1, [1, 0, 0]]]) {
+      const probe = Q([x + (x === x0 ? -0.02 : 0.02), ridgeY, 0]);
+      if (!gq.vis(n) || !outside(probe)) continue;
+      s += gq.S([[x, y0, wallH], [x, y1, wallH], [x, ridgeY, zR - 0.02]], gq.T(n, P.wallMat), 0.7);
+    }
   }
   return s;
 }
@@ -172,8 +326,9 @@ function flatRoof(g, ring, wallH, P, texture) {
 
 // The whole building.
 //   ring: the ground plan in the building's frame; wallH / roofH: wall and roof heights; P: palette (palette.js);
-//   frame: from frameOf; roof: 'gabled' (rectangles only) or 'flat'; use: home, shop, cafe or office;
-//   toRoad: the ground direction of the road, or null; seed and cols: the variant.
+//   frame: from frameOf; roof: 'gabled' or 'hipped' (rectangles), 'wings' (an L or a notch: one pitched roof per wing),
+//   or 'flat'; use: home, shop, cafe or office; toRoad: the ground direction of the road, or null; seed and cols: the
+//   variant.
 export function buildingMarkup({ ring, wallH, roofH, P, frame, seed, roof, cols, use, toRoad, roofTex = null, name = null }) {
   const { W, N } = frame;
   const detail = unitsPerPx() * 10 < ringWidth(ring); // the small marks only when a wall is wide enough to show them
@@ -197,29 +352,43 @@ export function buildingMarkup({ ring, wallH, roofH, P, frame, seed, roof, cols,
   const shopFace = shopWanted && visible.length
     ? visible.reduce((best, face) => (!best || frontOf(face) > frontOf(best) ? face : best), null)
     : null;
+  const facade = facadeFor(seed);
   const sign = []; // the shop name is painted on the shop's sign band, after its elevation
   const floors = Math.max(1, Math.min(6, Math.round(wallH / 0.42)));
+  const floorH = wallH / floors;
   for (const face of visible) {
     s += g.S(rect(face, 0, 0, face.len, wallH), g.T(face.n, P.wallMat), 0.9);
     const bays = Math.max(1, Math.min(cols + 1, Math.round(face.len / 0.26)));
     const shop = face === shopFace && face.len > 0.3;
-    s += elevation(g, face, P, { wallH, floors, shop, bays });
+    s += elevation(g, face, P, { wallH, floors, shop, bays, detail, facade, seed });
+    if (detail && facade.cornice) s += projectingBand(g, face, wallH - floorH * 0.2, wallH - floorH * 0.08, 0.03, P.trim);
+    if (detail && facade.pilasters && face.len > 0.5) {
+      s += pilasters(g, face, P, { from: shop ? floorH * 0.94 : 0, to: wallH - floorH * 0.2, width: Math.min(0.06, face.len * 0.06), d: 0.02 });
+    }
     if (shop) s += awning(g, face, P, wallH / floors * 0.94 + wallH / floors * 0.06, 0.075);
     if (shop && name) sign.push(signInk(face, wallH / floors * 0.94, name, W));
     // the corner where two walls meet gets its own ink
     s += g.E(at(face, 0, 0), at(face, 0, wallH), mix(P.wallMat.d, INK, 0.35), 0.05);
   }
 
-  const rectangle = ring.length === 4 && roof === 'gabled';
-  if (rectangle) {
+  const outside = (p) => !insideRing(ring, p);
+  const pitched = roof === 'gabled' || roof === 'hipped' || roof === 'wings';
+  const wings = pitched && ring.length !== 4 ? wingsOf(ring) : [];
+  if (pitched && ring.length === 4) {
     const xs = ring.map((p) => p[0]), ys = ring.map((p) => p[1]);
-    s += gableRoof(g, Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys), wallH, roofH, P, roofTex);
+    const box = { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
+    s += pitchedRoof(g, box, wallH, roofH, P, roofTex, { hipped: roof === 'hipped', outside });
     if (detail) { // a chimney on one slope, off to the side
-      const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+      const { x0, y0, x1, y1 } = box;
       const cx = x0 + (x1 - x0) * 0.72, cy = y0 + (y1 - y0) * 0.32, ch = wallH + roofH * 0.9;
       s += g.S([[cx, cy, ch], [cx + 0.07, cy, ch], [cx + 0.07, cy + 0.06, ch], [cx, cy + 0.06, ch]], CERAMIC.m, 0.8);
       s += g.S([[cx, cy, ch], [cx + 0.07, cy, ch], [cx + 0.07, cy, ch + 0.09], [cx, cy, ch + 0.09]], CERAMIC.d, 0.8);
     }
+  } else if (wings.length > 1) {
+    // one pitched roof per wing, with the same pitch in each: a narrower wing gets a lower ridge
+    const span = (w) => Math.min(w.x1 - w.x0, w.y1 - w.y0) / 2;
+    const spanMax = Math.max(...wings.map(span));
+    for (const w of wings) s += pitchedRoof(g, w, wallH, roofH * span(w) / spanMax, P, roofTex, { outside });
   } else {
     s += flatRoof(g, ring, wallH, P, ring.length === 4 ? roofTex : null);
   }

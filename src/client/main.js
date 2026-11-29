@@ -5,7 +5,7 @@ import { makeCameraRig } from './app/camera.js';
 import { setViewport } from './app/projection.js';
 import { addSwitch, describeProblems, listInto } from './app/hud.js';
 import { readWorldData } from './data/read.js';
-import { buildStage } from './layers/dispatch.js';
+import { buildFlat, buildStanders } from './layers/dispatch.js';
 import { setDetailTime } from './layers/details/render.js';
 import { buildLayers, DEFAULT_LAYER_CHOICE, LAYER_CHOICES, visibleLayers } from './layers/index.js';
 import { DEFAULT_STYLE } from './layers/objects/style/index.js';
@@ -46,9 +46,14 @@ async function main() {
   }
 
   // The camera decides when the compiled markup is stale: projected paths are only valid for the view they were built in.
+  // The values are exact, so a view that differs in any digit is built again.
   function cameraKey(cam, { width, height, dpr }) {
-    return [cam.yaw.toFixed(3), cam.pitch.toFixed(3), cam.zoom.toFixed(4), width, height, dpr, dataVersion].join(',');
+    return [cam.yaw, cam.pitch, cam.zoom, width, height, dpr, dataVersion].join(',');
   }
+
+  // What stands on the ground does not change while the camera stays put. Moving details change pose with time, so
+  // while any are animated the standers are rebuilt each frame (their footprint and depth follow their pose).
+  let standing = null;
 
   function paintNow() {
     if (!results) return;
@@ -60,16 +65,25 @@ async function main() {
       width, height, dpr, yaw: cam.yaw, pitch: cam.pitch, target: cam.target, bounds, zoom: cam.zoom,
     });
     // The layers are projected, so they are laid out after the viewport is set. A building's windows are quads on
-    // its own wall: they only mean anything at the angle they are built for.
-    const stage = buildStage({ visible, results, style: DEFAULT_STYLE });
-    animations = stage.standers.some((part) => part.live);
+    // its own wall: they only mean anything at the angle they are built for. The painter builds the flat markup
+    // only when the key changes, so it is laid out after the viewport too.
+    if (!standing || standing.key !== key || standing.animated) {
+      const standers = buildStanders({ visible, results, style: DEFAULT_STYLE });
+      standing = { key, standers, animated: standers.some((part) => part.live) };
+    }
+    animations = standing.animated;
     updateMotionButton();
-    paint({ viewport, key, background: BACKDROP, flat: stage.flat, standers: stage.standers });
+    paint({
+      key, viewport, background: BACKDROP,
+      flat: () => buildFlat({ visible, results }),
+      standers: standing.standers,
+    });
     dirty = false;
   }
 
   // Rebuilds the world from the summaries in hand, then paints it.
   function show() {
+    standing = null;
     detailSeconds = 0;
     animations = false;
     dataVersion++;
@@ -97,9 +111,12 @@ async function main() {
   const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
   const motionButton = document.createElement('button');
   motionButton.type = 'button';
+  // Called on every paint: it writes only what changed, so a moving frame does not touch the DOM.
   function updateMotionButton() {
-    motionButton.hidden = !animations || motionPreference.matches;
-    motionButton.textContent = paused ? 'Resume details' : 'Pause details';
+    const hidden = !animations || motionPreference.matches;
+    if (motionButton.hidden !== hidden) motionButton.hidden = hidden;
+    const label = paused ? 'Resume details' : 'Pause details';
+    if (motionButton.textContent !== label) motionButton.textContent = label;
   }
   motionButton.addEventListener('click', () => {
     paused = !paused;

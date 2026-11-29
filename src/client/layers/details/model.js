@@ -1,187 +1,259 @@
-// Pure placement. Radii enclose the drawn details in the x/z plane; car half-width separately
-// limits which strokes can carry a car aligned with the road. All lengths are world units.
-const GRASS = { radius: 0.36, area: 14, max: 400, spacing: 2.2 };
-const FLOWER = { radius: 0.38, area: 45, max: 120, spacing: 2.5 };
-const PERSON = { radius: 0.23, halfWidth: 0.17, area: 110, max: 60, spacing: 2.8,
-  minTravel: 1.15, maxTravel: 4.0, speed: 0.60 };
-const CAR = { radius: 0.53, halfWidth: 0.25, minTravel: 1.55, maxTravel: 6.5, speed: 1.30 };
-const PAD = 0.06;
-const TAU = 2 * Math.PI;
+// Pure route planning for the moving details: the cars and people that travel the road network.
+//
+// The network is the seams of the boundaries layer, each one a two-way street. Every direction of a seam gives a
+// directed lane: a car drives on the right of its travel, inside the printed road; a person walks on the right of
+// theirs, on the pavement just beyond the road's edge. A mover follows a closed loop of directed lanes. It continues
+// through junctions, and it turns back only at a dead end (a U-turn round the end of the road, never a reversal in
+// the middle of a road). A loop is one continuous polyline, so a mover never teleports; placed() in render.js only
+// reads the pose at a time along it. Each directed lane belongs to at most one loop, and the movers of a loop share
+// one speed and are spaced evenly round it, so no two movers overlap in a lane. Crossings at junctions between loops
+// are not timed. All lengths are world units.
+const CAR_HALF = 0.25, PERSON_HALF = 0.17, PAD = 0.06;
+const CAR = {
+  kind: 'car', radius: 0.53, max: 30, spacing: 14, minLoop: 16, speed: 1.30,
+  lane: (halfWidth) => halfWidth - CAR_HALF - PAD,
+};
+const PERSON = {
+  kind: 'person', radius: 0.23, max: 60, spacing: 8, minLoop: 10, speed: 0.60,
+  lane: (halfWidth) => halfWidth + PERSON_HALF + PAD,
+};
+const TURN_STEPS = 6;
+const ATTEMPTS = 300;
+const MIN_LANE = 0.05;
 
-const at = ({ from, dx, dz }, t) => ({ x: from.x + t * dx, z: from.z + t * dz });
-const squared = (x, z) => x * x + z * z;
-const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
-
-function segment(from, to) {
-  const dx = to.x - from.x, dz = to.z - from.z;
-  return { from, to, dx, dz, length: Math.hypot(dx, dz) };
-}
-
-function distanceSquared(p, { from, dx, dz }) {
-  const x = p.x - from.x, z = p.z - from.z;
-  const along = (x * dx + z * dz) / squared(dx, dz);
-  const t = Number.isNaN(along) ? 0 : clamp(along, 0, 1);
-  return squared(x - t * dx, z - t * dz);
-}
+const inside = ({ x, z }, { minX, maxX, minZ, maxZ }) => x >= minX && x <= maxX && z >= minZ && z <= maxZ;
 
 function inset({ minX, maxX, minZ, maxZ }, by) {
   return { minX: minX + by, maxX: maxX - by, minZ: minZ + by, maxZ: maxZ - by };
 }
 
-// Slab clipping: intersect the segment parameter with the interval inside each pair of sides.
-// Touching an inflated footprint counts as a collision, including for a stationary detail.
-function clip({ from, dx, dz }, { minX, maxX, minZ, maxZ }) {
-  if (minX > maxX || minZ > maxZ) return null;
+// Whether the segment from `from` to `to` touches the box, its sides included.
+function crosses(from, to, { minX, maxX, minZ, maxZ }) {
+  if (minX > maxX || minZ > maxZ) return false;
   let enter = 0, exit = 1;
-  if (dx === 0) {
-    if (from.x < minX || from.x > maxX) return null;
-  } else {
-    const a = (minX - from.x) / dx, b = (maxX - from.x) / dx;
+  for (const [p, d, lo, hi] of [[from.x, to.x - from.x, minX, maxX], [from.z, to.z - from.z, minZ, maxZ]]) {
+    if (d === 0) {
+      if (p < lo || p > hi) return false;
+      continue;
+    }
+    const a = (lo - p) / d, b = (hi - p) / d;
     enter = Math.max(enter, Math.min(a, b));
     exit = Math.min(exit, Math.max(a, b));
   }
-  if (dz === 0) {
-    if (from.z < minZ || from.z > maxZ) return null;
-  } else {
-    const a = (minZ - from.z) / dz, b = (maxZ - from.z) / dz;
-    enter = Math.max(enter, Math.min(a, b));
-    exit = Math.min(exit, Math.max(a, b));
-  }
-  return enter <= exit ? [enter, exit] : null;
+  return enter <= exit;
 }
 
-function fitsOutline(p, sides, radius) {
-  let inside = false;
-  for (const side of sides) {
-    if (distanceSquared(p, side) <= radius * radius) return false;
-    const { from, to, dx, dz } = side;
-    if ((from.z > p.z) !== (to.z > p.z) && p.x < from.x + dx * (p.z - from.z) / dz) inside = !inside;
-  }
-  return inside;
-}
-
-function movingDetail(kind, surface, route, speed, random) {
-  const reverse = random() < 0.5;
-  const travel = reverse ? segment(route.to, route.from) : route;
-  const phase = random();
-  return {
-    kind, surface, ...at(travel, phase), heading: Math.atan2(travel.dx, travel.dz),
-    path: { from: travel.from, to: travel.to, phase, speed },
-  };
-}
-
-function groundDetails(details, bounds, footprints, outlines, roads, random) {
-  const area = (bounds.maxX - bounds.minX) * (bounds.maxZ - bounds.minZ);
-  const occupied = [];
-  for (const [kind, config] of [['person', PERSON], ['flower', FLOWER], ['grass', GRASS]]) {
-    const target = Math.min(config.max, Math.ceil(area / config.area));
-    const obstacles = footprints.map((rect) => inset(rect, -config.radius - PAD));
-    for (let count = 0, tries = target * 18; count < target && tries > 0; tries--) {
-      const centre = {
-        x: bounds.minX + (bounds.maxX - bounds.minX) * random(),
-        z: bounds.minZ + (bounds.maxZ - bounds.minZ) * random(),
-      };
-      const heading = random() * TAU;
-      const halfTravel = kind === 'person' ? (PERSON.minTravel + random() * (PERSON.maxTravel - PERSON.minTravel)) / 2 : 0;
-      // Keep the entire walking route inside a clear disk in the same outline, away from the
-      // round caps and joins of the full printed road strokes, not just their centrelines.
-      const clearance = halfTravel + config.radius + PAD;
-      const safe = inset(bounds, clearance);
-      if (centre.x < safe.minX || centre.x > safe.maxX || centre.z < safe.minZ || centre.z > safe.maxZ) continue;
-      if (occupied.some(({ x, z, gap }) => squared(x - centre.x, z - centre.z) < (gap + config.spacing / 2 + halfTravel) ** 2)) continue;
-      if (roads.some((road) => distanceSquared(centre, road) <= (road.halfWidth + clearance) ** 2)) continue;
-      if (!outlines.some((sides) => fitsOutline(centre, sides, clearance))) continue;
-
-      const x = Math.sin(heading) * halfTravel, z = Math.cos(heading) * halfTravel;
-      const route = segment({ x: centre.x - x, z: centre.z - z }, { x: centre.x + x, z: centre.z + z });
-      if (obstacles.some((rect) => clip(route, rect))) continue;
-      details.push(kind === 'person'
-        ? movingDetail(kind, 'ground', route, config.speed, random)
-        : { kind, surface: 'ground', ...centre, heading });
-      occupied.push({ ...centre, gap: config.spacing / 2 + halfTravel });
-      count++;
-    }
-  }
-}
-
-function roadRoutes(roads, bounds, footprints, config, laneSigns) {
-  const safe = inset(bounds, config.radius + PAD);
-  const obstacles = footprints.map((rect) => inset(rect, -config.radius - PAD));
-  const routes = [];
-  for (const road of roads) {
-    if (road.length < config.minTravel || road.halfWidth < config.halfWidth + PAD) continue;
-    for (const side of laneSigns) {
-      const offset = side * (road.halfWidth - config.halfWidth - PAD);
-      const x = -road.dz / road.length * offset, z = road.dx / road.length * offset;
-      const lane = segment({ x: road.from.x + x, z: road.from.z + z }, { x: road.to.x + x, z: road.to.z + z });
-      const inside = clip(lane, safe);
-      if (!inside) continue;
-      // Stay clear of the tips as well as the sides of a stroke, even on a short isolated road.
-      const cap = config.radius / lane.length;
-      const start = Math.max(cap, inside[0]), end = Math.min(1 - cap, inside[1]);
-      if ((end - start) * lane.length < config.minTravel) continue;
-      // A narrow piece of one road can be blocked by an Object. Use either clear side if long
-      // enough, never connect across the obstacle or across a bend to the next road segment.
-      const blocked = obstacles.map((rect) => clip(lane, rect)).filter(Boolean).sort(([a], [b]) => a - b);
-      let cursor = start;
-      const keep = (lo, hi) => {
-        const margin = 0.02 / lane.length;
-        if ((hi - lo - margin * 2) * lane.length >= config.minTravel) {
-          routes.push(segment(at(lane, lo + margin), at(lane, hi - margin)));
-        }
-      };
-      for (const [lo, hi] of blocked) {
-        if (lo >= end) break;
-        keep(cursor, lo);
-        cursor = Math.max(cursor, hi);
-      }
-      keep(cursor, end);
-    }
-  }
-  return routes;
-}
-
-function roadDetails(details, roads, bounds, footprints, random) {
-  const occupied = [];
-  const roadLength = roads.reduce((sum, { length }) => sum + length, 0);
-  for (const [kind, config, lanes, spacing, max] of [
-    ['car', CAR, [0], 14, 30], ['person', PERSON, [-1, 1], 10, 50],
-  ]) {
-    const routes = roadRoutes(roads, bounds, footprints, config, lanes);
-    const target = Math.min(max, Math.ceil(roadLength / spacing));
-    for (let count = 0; count < target && routes.length;) {
-      const i = Math.floor(random() * routes.length);
-      const [available] = routes.splice(i, 1);
-      const fraction = Math.min(1, config.maxTravel / available.length);
-      const start = random() * (1 - fraction);
-      const route = segment(at(available, start), at(available, start + fraction));
-      const centre = at(route, 0.5);
-      const gap = route.length / 2 + config.radius + 0.4;
-      if (occupied.some(({ x, z, gap: other }) => squared(x - centre.x, z - centre.z) < (gap + other) ** 2)) continue;
-      details.push(movingDetail(kind, 'road', route, config.speed, random));
-      occupied.push({ ...centre, gap });
-      count++;
-    }
-  }
-}
-
-// The axis-aligned box that holds a footprint turned by `turn`: conservative, so details keep clear of it.
+// The axis-aligned box that holds a footprint turned by `turn`: conservative, so movers keep clear of it.
 function boxOf({ x, z, footprint: { w, d } }, turn) {
   const c = Math.abs(Math.cos(turn)), s = Math.abs(Math.sin(turn));
   const ex = (c * w + s * d) / 2, ez = (s * w + c * d) / 2;
   return { minX: x - ex, maxX: x + ex, minZ: z - ez, maxZ: z + ez };
 }
 
-export function buildDetails({ roads }, { base: { bounds, points }, boundaries: { outlines }, objects = [] }, random = Math.random) {
+// The junctions: seam points within `tolerance` of one another are one node. Each seam becomes the segments between
+// its consecutive nodes. A pair of nodes joined twice keeps one segment, so two lanes never sit on one line.
+function networkOf(roads, tolerance) {
+  const nodes = [], segments = [], joined = new Set();
+  const nodeAt = (p) => {
+    const found = nodes.findIndex((q) => Math.hypot(q.x - p.x, q.z - p.z) <= tolerance);
+    if (found !== -1) return found;
+    nodes.push({ x: p.x, z: p.z });
+    return nodes.length - 1;
+  };
+  for (const { path, halfWidth } of roads) {
+    for (let i = 1; i < path.length; i++) {
+      const a = nodeAt(path[i - 1]), b = nodeAt(path[i]);
+      const key = `${Math.min(a, b)}:${Math.max(a, b)}`;
+      if (a === b || joined.has(key)) continue;
+      joined.add(key);
+      segments.push({ a, b, halfWidth, length: Math.hypot(nodes[b].x - nodes[a].x, nodes[b].z - nodes[a].z) });
+    }
+  }
+  const degree = new Array(nodes.length).fill(0);
+  for (const { a, b } of segments) {
+    degree[a]++;
+    degree[b]++;
+  }
+  return { nodes, segments, degree };
+}
+
+const isBack = (a, b) => a.seg === b.seg && a.sign !== b.sign;
+
+// Connects lane a to lane b at their shared node. A straight junction needs no points between the two lane ends.
+// A U-turn at a dead end is an arc about the midpoint of the two ends, through the road's end; its points lie between
+// the ends. Returns those points, or null when the connector leaves the plate or meets an obstacle.
+function connector(a, b, bounds, obstacles) {
+  const via = [];
+  if (isBack(a, b)) {
+    const c = { x: (a.end.x + b.start.x) / 2, z: (a.end.z + b.start.z) / 2 };
+    const theta = Math.atan2(a.end.z - c.z, a.end.x - c.x);
+    for (let i = 1; i < TURN_STEPS; i++) {
+      const t = theta + Math.PI * i / TURN_STEPS;
+      via.push({ x: c.x + a.offset * Math.cos(t), z: c.z + a.offset * Math.sin(t) });
+    }
+  }
+  const chain = [a.end, ...via, b.start];
+  for (let i = 0; i + 1 < chain.length; i++) {
+    if (!inside(chain[i], bounds)) return null;
+    if (obstacles.some((rect) => crosses(chain[i], chain[i + 1], rect))) return null;
+  }
+  return via;
+}
+
+// The directed lanes of one kind of mover, each with the lanes it may continue onto (`succ`). A lane is offset to the
+// right of its own travel by the kind's offset. At a dead end the lane is pulled back, so the U-turn stays on the plate.
+function lanesOf({ nodes, segments, degree }, config, bounds, footprints) {
+  const clear = config.radius + PAD;
+  const safe = inset(bounds, clear);
+  const obstacles = footprints.map((rect) => inset(rect, -clear));
+  const lanes = [];
+  segments.forEach(({ a, b, halfWidth, length }, seg) => {
+    const k = config.lane(halfWidth);
+    if (k < 0) return;
+    const ux = (nodes[b].x - nodes[a].x) / length, uz = (nodes[b].z - nodes[a].z) / length;
+    for (const [from, to, sign] of [[a, b, 1], [b, a, -1]]) {
+      const dir = { x: sign * ux, z: sign * uz };
+      const side = { x: dir.z * k, z: -dir.x * k };
+      const pull = k + config.radius;
+      const start = {
+        x: nodes[from].x + side.x + (degree[from] === 1 ? dir.x * pull : 0),
+        z: nodes[from].z + side.z + (degree[from] === 1 ? dir.z * pull : 0),
+      };
+      const end = {
+        x: nodes[to].x + side.x - (degree[to] === 1 ? dir.x * pull : 0),
+        z: nodes[to].z + side.z - (degree[to] === 1 ? dir.z * pull : 0),
+      };
+      const len = Math.hypot(end.x - start.x, end.z - start.z);
+      if (len < MIN_LANE || !inside(start, safe) || !inside(end, safe)) continue;
+      if (obstacles.some((rect) => crosses(start, end, rect))) continue;
+      lanes.push({ from, to, seg, sign, start, end, offset: k, length: len, succ: [] });
+    }
+  });
+  const leaving = new Map();
+  lanes.forEach((lane, i) => leaving.set(lane.from, [...(leaving.get(lane.from) ?? []), i]));
+  for (const lane of lanes) {
+    const options = leaving.get(lane.to) ?? [];
+    // A U-turn is the only way on only where nothing else leaves the node.
+    const onward = options.filter((j) => !isBack(lane, lanes[j]));
+    for (const j of onward.length ? onward : options) {
+      const via = connector(lane, lanes[j], bounds, obstacles);
+      if (via) lane.succ.push({ to: j, via });
+    }
+  }
+  return lanes;
+}
+
+// The lanes of a closed loop back to `first`, found by breadth-first search through unclaimed lanes. Empty when the
+// walk already closes; null when no unclaimed way back exists.
+function closeLoop(lanes, last, first, claimed) {
+  const closes = (i) => lanes[i].succ.some(({ to }) => to === first);
+  if (closes(last)) return [];
+  const parent = new Map(), queue = [];
+  const visit = (i, from) => {
+    if (claimed[i] || parent.has(i)) return;
+    parent.set(i, from);
+    queue.push(i);
+  };
+  for (const { to } of lanes[last].succ) visit(to, -1);
+  for (let q = 0; q < queue.length; q++) {
+    const i = queue[q];
+    if (closes(i)) {
+      const path = [];
+      for (let j = i; j !== -1; j = parent.get(j)) path.unshift(j);
+      return path;
+    }
+    for (const { to } of lanes[i].succ) visit(to, i);
+  }
+  return null;
+}
+
+// Plans the loops: a random walk claims unclaimed lanes from a random start, and closes back to it. Deterministic for
+// a given random function.
+function loopsOf(lanes, minLoop, random) {
+  const claimed = new Uint8Array(lanes.length), loops = [];
+  if (!lanes.length) return loops;
+  for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
+    const first = Math.floor(random() * lanes.length);
+    if (claimed[first]) continue;
+    const walk = [first];
+    claimed[first] = 1;
+    let last = first, length = lanes[first].length;
+    while (length < minLoop) {
+      const options = lanes[last].succ.filter(({ to }) => !claimed[to]);
+      if (!options.length) break;
+      last = options[Math.floor(random() * options.length)].to;
+      claimed[last] = 1;
+      walk.push(last);
+      length += lanes[last].length;
+    }
+    const back = closeLoop(lanes, last, first, claimed);
+    if (!back) {
+      for (const i of walk) claimed[i] = 0;
+      continue;
+    }
+    for (const i of back) claimed[i] = 1;
+    loops.push([...walk, ...back]);
+  }
+  return loops;
+}
+
+// One loop as a closed polyline with its cumulative length: each lane runs start to end, then its connector.
+function routeOf(lanes, loop) {
+  const raw = [];
+  loop.forEach((i, n) => {
+    const lane = lanes[i], next = loop[(n + 1) % loop.length];
+    raw.push(lane.start, lane.end, ...lane.succ.find(({ to }) => to === next).via);
+  });
+  raw.push(raw[0]);
+  const points = raw.filter((p, n) => n === 0 || p.x !== raw[n - 1].x || p.z !== raw[n - 1].z);
+  const cum = [0];
+  for (let n = 1; n < points.length; n++) {
+    cum.push(cum[n - 1] + Math.hypot(points[n].x - points[n - 1].x, points[n].z - points[n - 1].z));
+  }
+  return { points, cum, length: cum.at(-1) };
+}
+
+// The pose at `distance` along a route, which wraps: the loop repeats, and its last point is its first.
+// Heading is the direction of travel, so (cos, sin) of it is the forward vector in (x, z).
+export function routeAt({ points, cum, length }, distance) {
+  const s = ((distance % length) + length) % length;
+  let lo = 0, hi = points.length - 2;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (cum[mid] <= s) lo = mid;
+    else hi = mid - 1;
+  }
+  const a = points[lo], b = points[lo + 1], span = cum[lo + 1] - cum[lo];
+  const t = span > 0 ? (s - cum[lo]) / span : 0;
+  const dx = b.x - a.x, dz = b.z - a.z;
+  return { x: a.x + dx * t, z: a.z + dz * t, heading: Math.atan2(dz, dx) };
+}
+
+// The movers of one kind: each loop carries as many as its length allows at `spacing`, evenly spaced, at one speed.
+function moversOf(lanes, config, random) {
+  const details = [];
+  let budget = config.max;
+  for (const loop of loopsOf(lanes, config.minLoop, random)) {
+    if (budget <= 0) break;
+    const route = routeOf(lanes, loop);
+    const count = Math.min(budget, Math.max(1, Math.floor(route.length / config.spacing)));
+    const gap = route.length / count, phase = random() * gap;
+    const speed = config.speed * (0.85 + 0.3 * random());
+    for (let i = 0; i < count; i++) {
+      const offset = phase + i * gap;
+      details.push({
+        kind: config.kind, ...routeAt(route, offset), path: { route, offset, speed },
+      });
+    }
+    budget -= count;
+  }
+  return details;
+}
+
+export function buildDetails({ roads }, { base: { bounds, points }, objects = [] }, random = Math.random) {
   const turns = new Map(objects.map(({ id, turn }) => [id, turn ?? 0]));
   const footprints = points.filter(({ x }) => x !== null).map((point) => boxOf(point, turns.get(point.id) ?? 0));
-  const strokes = roads.flatMap(({ edge: { path }, width }) => path.slice(1).map((point, i) => ({
-    ...segment(path[i], point), halfWidth: width / 2,
-  })));
-  const loops = outlines.filter(({ polygon }) => polygon.length >= 3).map(({ polygon }) =>
-    polygon.map((point, i) => segment(point, polygon[(i + 1) % polygon.length])));
-  const details = [];
-  groundDetails(details, bounds, footprints, loops, strokes, random);
-  roadDetails(details, strokes, bounds, footprints, random);
-  return details;
+  const span = Math.max(1, bounds.maxX - bounds.minX, bounds.maxZ - bounds.minZ);
+  const network = networkOf(roads.map(({ edge: { path }, width }) => ({ path, halfWidth: width / 2 })), span * 1e-6);
+  return [CAR, PERSON].flatMap((config) => moversOf(lanesOf(network, config, bounds, footprints), config, random));
 }

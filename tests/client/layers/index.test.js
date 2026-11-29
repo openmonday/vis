@@ -80,9 +80,13 @@ describe('buildLayers', () => {
   });
 
   it.each(['only:details', 'up-to:details'])('builds details without changing prerequisites for %s', (choice) => {
-    const args = [summaries, mapping, 'force', 'circle'];
+    // Two themes give a road between them, and the road carries the cars and people.
+    const args = [[...summaries, { ...summaries[0], id: 'studio', theme: 'Studio' }], {
+      types: ['tree', 'building'], themes: { Writing: 'tree', Studio: 'building' },
+    }, 'force', 'circle'];
     const { details, ...prerequisites } = buildLayers(choice, ...args);
     expect(prerequisites).toEqual(buildLayers('up-to:ground', ...args));
-    expect(new Set(details.map(({ kind }) => kind))).toEqual(new Set(['grass', 'flower', 'person']));
+    expect(details.length).toBeGreaterThan(0);
+    expect(details.every(({ kind }) => kind === 'car' || kind === 'person')).toBe(true);
   });
 });

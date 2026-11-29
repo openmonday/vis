@@ -20,9 +20,10 @@ const results = {
     style: { hue: 40, saturation: 0.6, lightRange: { dark: 0.55, light: 0.88 }, layers: 3, cutJitter: 0.03 } }],
   ground: { regionColours: new Map([['Writing', '#dad9b7']]), roads: [] },
   details: [
-    { kind: 'grass', surface: 'ground', x: 1, z: 1, heading: 0 },
-    { kind: 'person', surface: 'road', x: 2, z: 3, heading: 0,
-      path: { from: { x: 2, z: 2 }, to: { x: 2, z: 4 }, speed: 1, phase: 0.5 } },
+    { kind: 'car', x: 1, z: 1, heading: 0,
+      path: { route: { points: [{ x: 0, z: 1 }, { x: 2, z: 1 }], cum: [0, 2], length: 2 }, offset: 0.5, speed: 1 } },
+    { kind: 'person', x: 2, z: 3, heading: Math.PI / 2,
+      path: { route: { points: [{ x: 2, z: 2 }, { x: 2, z: 4 }], cum: [0, 2], length: 2 }, offset: 0.5, speed: 1 } },
   ],
 };
 setViewport({ width: 1200, height: 800, dpr: 2, yaw: -35, pitch: 33, target: [1.5, 2.5], bounds, zoom: 1 });
@@ -53,11 +54,11 @@ describe('layer render dispatch', () => {
     expect(stage.standers).toEqual([]);
   });
 
-  it('puts the details in the same depth-sorted list as the Objects, and only the movers stay live', () => {
+  it('puts the details in the same depth-sorted list as the Objects, and every mover stays live', () => {
     const stage = buildStage({ visible: ['objects', 'details'], results });
     expect(stage.standers.map((part) => part.key)).toEqual([
-      'object:session', 'detail:grass:0', 'detail:person:1',
+      'object:session', 'detail:car:0', 'detail:person:1',
     ]);
-    expect(stage.standers.map((part) => Boolean(part.live))).toEqual([false, false, true]);
+    expect(stage.standers.map((part) => Boolean(part.live))).toEqual([false, true, true]);
   });
 });

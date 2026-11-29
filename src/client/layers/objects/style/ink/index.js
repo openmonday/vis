@@ -3,9 +3,10 @@
 import { buildingParams, variantFor } from '../../../../world/size.js';
 import { depthOf } from '../../../../app/projection.js';
 import { outlineKind, outlineRing } from '../../../../world/outline.js';
-import { buildingMarkup, frameOf, placeholderMarkup } from './building.js';
+import { buildingMarkup, frameOf, placeholderMarkup, roofKind } from './building.js';
 import { buildingPalette, treePalette } from './palette.js';
 import { TREE_STYLES, drawTree, makeTree } from './tree.js';
+import { FULL_CROWN } from '../../crowns.js';
 
 const trees = new Map();
 
@@ -19,17 +20,18 @@ function nearCorner(corners, h) {
   return best.at;
 }
 
-export function inkObject({ id, type, style, height, shade, x, z, turn = 0, use = null, toRoad = null, name = null }) {
+// crowns: the crown budget's share for a tree ({ count, scale }, from crowns.js); the full crown when none is given.
+export function inkObject({ id, type, style, height, shade, x, z, turn = 0, use = null, toRoad = null, name = null }, { crowns = FULL_CROWN } = {}) {
   const variant = variantFor(id);
   const h = height * variant.scale;
 
   if (type === 'tree') {
     const palette = treePalette(style, shade, variant.seed);
     const form = TREE_STYLES[variant.seed % TREE_STYLES.length];
-    const stamp = `${x}:${z}:${h}:${form}`;
+    const stamp = `${x}:${z}:${h}:${form}:${crowns.count}:${crowns.scale}`;
     let cached = trees.get(id);
     if (!cached || cached.stamp !== stamp) {
-      cached = { stamp, tree: makeTree(form, { x, z, H: h, seed: variant.seed, m: palette.leaf, m2: palette.second, share2: palette.share }) };
+      cached = { stamp, tree: makeTree(form, { x, z, H: h, seed: variant.seed, m: palette.leaf, m2: palette.second, share2: palette.share, crowns }) };
       trees.set(id, cached);
     }
     const { tree } = cached;
@@ -47,9 +49,9 @@ export function inkObject({ id, type, style, height, shade, x, z, turn = 0, use 
     const ring = outlineRing(outlineKind(id), p.w, p.d, variant.seed);
     const frame = frameOf({ x, z, turn });
     const corners = ring.map(([a, b]) => frame.W([a, b, 0]));
-    // A rectangle is gabled; an L or a notch has no ridge that fits it, so it takes a flat roof.
-    const gabled = ring.length === 4 && variant.seed % 4 !== 0;
-    const wallH = gabled ? p.wallH : h - 0.03;
+    // The roof kind (building.js) decides the wall height: a pitched roof sits on the full wall, a flat one on a parapet.
+    const roof = roofKind(ring, variant.seed);
+    const wallH = roof === 'flat' ? h - 0.03 : p.wallH;
     const palette = buildingPalette(style, shade, variant.seed);
     return {
       key: `object:${id}`,
@@ -58,7 +60,7 @@ export function inkObject({ id, type, style, height, shade, x, z, turn = 0, use 
       z1: h,
       build: () => buildingMarkup({
         ring, wallH, roofH: h - wallH, P: palette, frame, seed: variant.seed,
-        roof: gabled ? 'gabled' : 'flat', cols: variant.cols, use, toRoad, name, roofTex: palette.roofTex,
+        roof, cols: variant.cols, use, toRoad, name, roofTex: palette.roofTex,
       }),
     };
   }

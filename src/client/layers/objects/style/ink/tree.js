@@ -5,6 +5,7 @@
 import {
   CAM_K, INK, P, SUN, camRows, camV, depthOf, dot, f, litRow, mix, offView, pd, pdR, unitsPerPx, visRow,
 } from '../../../../app/projection.js';
+import { FULL_CROWN, FULL_SPRAYS } from '../../crowns.js';
 
 // 1 linden · 2 elm vase · 3 chestnut · 4 dense · 5 airy · 6 chunky · 7 column · 18 spruce (cards)
 const FORM = {
@@ -18,25 +19,25 @@ const FORM = {
   18: { conifer: true },
 };
 export const TREE_STYLES = Object.keys(FORM).map(Number);
-const SPRAYS = 43; // the kit's count per crown
 const GOLDEN = 2.39996323;
 
 const norm3 = (a) => { const l = Math.hypot(...a) || 1; return a.map((v) => v / l); };
 const cross3 = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 
-// The leaf sprays of a crown. Each spray: its centre c, its facing n, its radii r (across) and ry (up), a tilt, two
-// ranks (j colours it, k keeps it while the crown thins), its lobed outline in unit coordinates and its accents.
-function makeSprays(style, fm, { x, z, H, R }) {
+// The leaf sprays of a crown: `count` of them (the crown budget decides it), each scaled by `scale` so that a crown with
+// fewer sprays covers about the same area. Each spray: its centre c, its facing n, its radii r (across) and ry (up), a
+// tilt, two ranks (j colours it, k keeps it while the crown thins), its lobed outline in unit coordinates and its accents.
+function makeSprays(style, fm, { x, z, H, R, count = FULL_SPRAYS, scale = 1 }) {
   const width = H * fm.w, vase = fm.vase || 0;
   const lobes = style === 3 ? 7 : style === 4 ? 11 : 9;
   const sprays = [];
-  for (let i = 0; i < SPRAYS; i++) {
-    const v = (i + 0.5) / SPRAYS * 2 - 1;
+  for (let i = 0; i < count; i++) {
+    const v = (i + 0.5) / count * 2 - 1;
     const a = i * GOLDEN + R() * 6.28 + (R() - 0.5) * 0.33;
     const n = norm3([Math.cos(a) * Math.sqrt(1 - v * v), Math.sin(a) * Math.sqrt(1 - v * v), v]);
     const girth = width * (0.8 + 0.11 * R()) * (1 + vase * (v - 0.1));
     const c = [x + n[0] * girth + width * 0.07 * v, z + n[1] * girth, H * (0.672 + 0.248 * v)];
-    const r = width * 0.295 * (0.88 + 0.21 * R()), ry = H * 0.087 * (0.92 + 0.14 * R());
+    const r = width * 0.295 * (0.88 + 0.21 * R()) * scale, ry = H * 0.087 * (0.92 + 0.14 * R()) * scale;
     const outline = [];
     for (let k = 0; k < lobes * 2; k++) {
       const t = k * Math.PI / lobes, b = k % 2 ? 0.74 + 0.14 * R() : 0.98 + 0.13 * R();
@@ -51,9 +52,10 @@ function makeSprays(style, fm, { x, z, H, R }) {
   return sprays;
 }
 
-// makeTree(style, { x, z, H, seed, m, m2, share2 }): m is the leaf colour {l, m, d}, m2 a second colour mixed in at
-// share2, and x/z the ground point. Built once per Object and reused by every paint.
-export function makeTree(style, { x, z, H = 2, seed = 1, m, m2, share2 = 0.35 }) {
+// makeTree(style, { x, z, H, seed, m, m2, share2, crowns }): m is the leaf colour {l, m, d}, m2 a second colour mixed in at
+// share2, x/z the ground point, and crowns {count, scale} the crown budget's share (crowns.js; the full crown by default).
+// Built once per Object and reused by every paint.
+export function makeTree(style, { x, z, H = 2, seed = 1, m, m2, share2 = 0.35, crowns = FULL_CROWN }) {
   let sd = Math.floor(seed * 7919) % 2147483646 + 1;
   const R = () => { sd = (sd * 16807) % 2147483647; return (sd - 1) / 2147483646; };
   const lerp3 = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
@@ -99,7 +101,7 @@ export function makeTree(style, { x, z, H = 2, seed = 1, m, m2, share2 = 0.35 })
       tips.push(tip);
     }
   }
-  const sprays = makeSprays(style, fm, { x, z, H, R });
+  const sprays = makeSprays(style, fm, { x, z, H, R, count: crowns.count, scale: crowns.scale });
   // Rescale the skeleton so the highest point is H, as before; the sprays are placed from H directly.
   const vertices = new Set([...segs, ...twigs].flatMap(([a, b]) => [a, b]));
   const peak = Math.max(...[...vertices].map((p) => p[2]));
@@ -107,7 +109,8 @@ export function makeTree(style, { x, z, H = 2, seed = 1, m, m2, share2 = 0.35 })
   for (const p of vertices) p[2] *= heightScale;
   return {
     kind: 'spray', x, z, segs, twigs, leaves: [], sprays, zc: zc * heightScale, zTop: H,
-    ext: H * fm.w * (1 + vase * 0.8) * 1.3,
+    // the crown's reach: the sprays' outer edge, which grows with their scale (1.3 for the full crown)
+    ext: H * fm.w * (1 + vase * 0.8) * (0.95 + 0.35 * crowns.scale),
   };
 }
 
