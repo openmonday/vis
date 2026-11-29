@@ -24,8 +24,13 @@ describe('Object styles', () => {
       expect(part.at.filter((v) => Number.isFinite(v))).toHaveLength(3);
       const markup = part.build();
       expect(markup).toMatch(/<path d="M/);
-      // every shape is inked: the marker stroke is what the painter turns into a line derived from the fill
-      expect(markup).toContain('stroke="#231e16"');
+      if (type === 'tree') {
+        // a crown is lobed leaf sprays, each one filled, not inked cards
+        expect(markup).toMatch(/<path d="M[^"]*Q[^"]*Z" fill="#/);
+      } else {
+        // every shape is inked: the marker stroke is what the painter turns into a line derived from the fill
+        expect(markup).toContain('stroke="#231e16"');
+      }
     }
   });
 

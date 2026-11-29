@@ -1,27 +1,58 @@
-/* The ink tree: a branching skeleton of round-capped strokes and a few hundred small leaf cards, built once in
-   world coordinates. A paint only projects it: the wood, then the back leaves, then the front ones, with the leaves
-   of one colour and one tone merged into one shape, so a tree is about a dozen elements.
+/* The ink tree: a branching skeleton of round-capped strokes, and a crown of leaf sprays. Each spray is a small lobed
+   plane that faces the viewer, placed on a volume around the crown's centre, and painted back to front, as in the
+   pocket-city kit's crowns (foliage.js). A spruce keeps the kit's drooping needle cards instead.
    Ported from the pocket-city kit (PolyForm Noncommercial 1.0.0, April Zhu); see NOTICE.md. */
 import {
-  CAM_K, INK, P, camRows, camV, f, litRow, mix, offView, pd, pdR, visRow,
+  CAM_K, INK, P, SUN, camRows, camV, depthOf, dot, f, litRow, mix, offView, pd, pdR, unitsPerPx, visRow,
 } from '../../../../app/projection.js';
 
-// 1 linden · 2 elm vase · 3 chestnut · 4 dense · 5 airy · 6 chunky · 7 column · 18 spruce
+// 1 linden · 2 elm vase · 3 chestnut · 4 dense · 5 airy · 6 chunky · 7 column · 18 spruce (cards)
 const FORM = {
-  1: { fork: 0.3, w: 0.34, limbs: 5, leader: true, twigs: 4, count: 230, size: 0.058, spread: 0.22 },
-  2: { fork: 0.28, w: 0.38, limbs: 5, vase: 0.5, twigs: 4, count: 230, size: 0.058, spread: 0.22 },
-  3: { fork: 0.3, w: 0.42, limbs: 6, twigs: 4, count: 250, size: 0.06, spread: 0.22 },
-  4: { fork: 0.3, w: 0.34, limbs: 5, twigs: 5, count: 420, size: 0.038, spread: 0.2 },
-  5: { fork: 0.35, w: 0.24, limbs: 6, leader: true, twigs: 4, count: 120, size: 0.04, spread: 0.3, wood: 0.7 },
-  6: { fork: 0.3, w: 0.36, limbs: 5, twigs: 3, count: 90, size: 0.1, spread: 0.2 },
-  7: { fork: 0.2, w: 0.14, limbs: 6, leader: true, twigs: 4, count: 220, size: 0.045, spread: 0.14 },
+  1: { fork: 0.3, w: 0.34, limbs: 5, leader: true, twigs: 4 },
+  2: { fork: 0.28, w: 0.38, limbs: 5, vase: 0.5, twigs: 4 },
+  3: { fork: 0.3, w: 0.42, limbs: 6, twigs: 4 },
+  4: { fork: 0.3, w: 0.34, limbs: 5, twigs: 5 },
+  5: { fork: 0.35, w: 0.24, limbs: 6, leader: true, twigs: 4, wood: 0.7 },
+  6: { fork: 0.3, w: 0.36, limbs: 5, twigs: 3 },
+  7: { fork: 0.2, w: 0.14, limbs: 6, leader: true, twigs: 4 },
   18: { conifer: true },
 };
 export const TREE_STYLES = Object.keys(FORM).map(Number);
-const LOD = 0.62; // the share of the full leaf count kept; each leaf grows so the crown covers the same area
+const SPRAYS = 43; // the kit's count per crown
+const GOLDEN = 2.39996323;
 
-// makeTree(style, { x, z, H, seed, m, m2, share2 }): m is the leaf colour {l, m, d}, m2 a second colour mixed in
-// at share2, and x/z the ground point. Built once per Object and reused by every paint.
+const norm3 = (a) => { const l = Math.hypot(...a) || 1; return a.map((v) => v / l); };
+const cross3 = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+
+// The leaf sprays of a crown. Each spray: its centre c, its facing n, its radii r (across) and ry (up), a tilt, two
+// ranks (j colours it, k keeps it while the crown thins), its lobed outline in unit coordinates and its accents.
+function makeSprays(style, fm, { x, z, H, R }) {
+  const width = H * fm.w, vase = fm.vase || 0;
+  const lobes = style === 3 ? 7 : style === 4 ? 11 : 9;
+  const sprays = [];
+  for (let i = 0; i < SPRAYS; i++) {
+    const v = (i + 0.5) / SPRAYS * 2 - 1;
+    const a = i * GOLDEN + R() * 6.28 + (R() - 0.5) * 0.33;
+    const n = norm3([Math.cos(a) * Math.sqrt(1 - v * v), Math.sin(a) * Math.sqrt(1 - v * v), v]);
+    const girth = width * (0.8 + 0.11 * R()) * (1 + vase * (v - 0.1));
+    const c = [x + n[0] * girth + width * 0.07 * v, z + n[1] * girth, H * (0.672 + 0.248 * v)];
+    const r = width * 0.295 * (0.88 + 0.21 * R()), ry = H * 0.087 * (0.92 + 0.14 * R());
+    const outline = [];
+    for (let k = 0; k < lobes * 2; k++) {
+      const t = k * Math.PI / lobes, b = k % 2 ? 0.74 + 0.14 * R() : 0.98 + 0.13 * R();
+      outline.push([Math.cos(t) * b, Math.sin(t) * b]);
+    }
+    const accents = [];
+    for (let j = 0; j < 4; j++) {
+      accents.push({ x: (R() - 0.5) * 1.2, y: (R() - 0.5) * 1.05, dx: (j % 2 ? 1 : -1) * 0.22 });
+    }
+    sprays.push({ c, n, r, ry, tilt: (R() - 0.5) * 0.57, j: R(), k: R(), outline, accents });
+  }
+  return sprays;
+}
+
+// makeTree(style, { x, z, H, seed, m, m2, share2 }): m is the leaf colour {l, m, d}, m2 a second colour mixed in at
+// share2, and x/z the ground point. Built once per Object and reused by every paint.
 export function makeTree(style, { x, z, H = 2, seed = 1, m, m2, share2 = 0.35 }) {
   let sd = Math.floor(seed * 7919) % 2147483646 + 1;
   const R = () => { sd = (sd * 16807) % 2147483647; return (sd - 1) / 2147483646; };
@@ -43,8 +74,9 @@ export function makeTree(style, { x, z, H = 2, seed = 1, m, m2, share2 = 0.35 })
       }
     }
     leaves.forEach((lf, i) => { lf.k = (i * 0.618034) % 1; lf.j = (i * 0.754878 + 0.5) % 1; });
-    return { x, z, segs, twigs: [], leaves, zc: H * 0.45, zTop: H, ext: 3.4 * k0 };
+    return { kind: 'card', x, z, segs, twigs: [], leaves, zc: H * 0.45, zTop: H, ext: 3.4 * k0 };
   }
+
   const wood = fm.wood || 1, vase = fm.vase || 0;
   const zf = H * fm.fork, zc = (zf + H) / 2 + H * 0.04, rz = (H - zf) / 2, C = [x, z, zc];
   // the crown's outer shell at height u (-1 bottom .. 1 top) and direction a
@@ -67,37 +99,100 @@ export function makeTree(style, { x, z, H = 2, seed = 1, m, m2, share2 = 0.35 })
       tips.push(tip);
     }
   }
-  // leaves: small kite-shaped cards around the twig tips, each turned its own way (mostly facing up and out)
-  const count = Math.max(Math.round(fm.count * LOD), Math.min(fm.count, 68)), grow = Math.sqrt(fm.count / count);
-  for (let i = 0; i < count; i++) {
-    const t = tips[i % tips.length];
-    const q = [t[0] + (R() - 0.5) * H * fm.spread, t[1] + (R() - 0.5) * H * fm.spread, t[2] + (R() - 0.5) * H * fm.spread * 0.75];
-    const out = norm3([q[0] - x, q[1] - z, 0]);
-    const nn = norm3([out[0] * 0.55 + (R() - 0.5) * 0.9, out[1] * 0.55 + (R() - 0.5) * 0.9, 0.75 + R() * 0.4]);
-    const rot = R() * 6.3, t1 = norm3(cross3(nn, [Math.cos(rot), Math.sin(rot), 0.3])), t2 = cross3(nn, t1);
-    const s = 1.18 * H * fm.size * grow * (0.75 + R() * 0.5);
-    const at = (a, b) => add3(add3(q, t1, a), t2, b);
-    leaves.push({
-      c: q, n: nn, m: m2 && R() < share2 ? m2 : m, k: (i * 0.618034) % 1, j: (i * 0.754878 + 0.5) % 1,
-      pts: [at(s, 0), at(s * 0.42, s * 0.52), at(-s * 0.22, s * 0.6), at(-s * 0.85, 0), at(-s * 0.25, -s * 0.55), at(s * 0.32, -s * 0.48)],
-    });
-  }
+  const sprays = makeSprays(style, fm, { x, z, H, R });
+  // Rescale the skeleton so the highest point is H, as before; the sprays are placed from H directly.
   const vertices = new Set([...segs, ...twigs].flatMap(([a, b]) => [a, b]));
-  for (const leaf of leaves) { vertices.add(leaf.c); for (const p of leaf.pts) vertices.add(p); }
   const peak = Math.max(...[...vertices].map((p) => p[2]));
   const heightScale = H / (peak || 1);
   for (const p of vertices) p[2] *= heightScale;
-  return { x, z, segs, twigs, leaves, zc: zc * heightScale, zTop: H, ext: H * fm.w * (1 + vase * 0.8) + H * fm.spread * 0.5 };
+  return {
+    kind: 'spray', x, z, segs, twigs, leaves: [], sprays, zc: zc * heightScale, zTop: H,
+    ext: H * fm.w * (1 + vase * 0.8) * 1.3,
+  };
 }
 
-const norm3 = (a) => { const l = Math.hypot(...a) || 1; return a.map((v) => v / l); };
-const cross3 = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+/* ---------- drawing ---------- */
+const PATH_F = (p) => `${f(p[0])} ${f(p[1])}`;
 
-// drawTree(T, { bark, palette, keep, m, m2, share }): the markup for one tree from the current camera.
-// keep is the share of leaves still on; below half a crown the bare twigs show again.
-export function drawTree(T, { bark, keep = 1, m = null, m2 = null, share = 0, palette }) {
-  if (offView([[T.x - T.ext, T.z - T.ext], [T.x + T.ext, T.z - T.ext], [T.x + T.ext, T.z + T.ext], [T.x - T.ext, T.z + T.ext]], 0, T.zTop)) return '';
-  // per leaf only two dot products (facing and light) and its side of the trunk, against rows worked out once
+// A closed outline through the midpoints of its points, each point a control point: the kit's smooth lobed shape.
+function lobedD(points) {
+  const n = points.length, mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  let d = `M${PATH_F(mid(points[n - 1], points[0]))}`;
+  for (let k = 0; k < n; k++) d += `Q${PATH_F(points[k])} ${PATH_F(mid(points[k], points[(k + 1) % n]))}`;
+  return `${d}Z`;
+}
+
+// The screen-space transform of one spray: a unit point (u, v) goes to centre + rotate(tilt) (u rx, v ry).
+function sprayTransform(XY, tilt, rx, ry) {
+  const cs = Math.cos(tilt), sn = Math.sin(tilt);
+  return ([u, v]) => {
+    const px = u * rx, py = v * ry;
+    return [XY[0] + px * cs - py * sn, XY[1] + px * sn + py * cs];
+  };
+}
+
+// The leaf colour of one spray, lit by the sun (the kit's four bands).
+function shadeOf(spray, pal) {
+  const light = dot(spray.n, SUN) + 0.19 * (spray.j - 0.5);
+  if (light > 0.4) return mix(pal.l, '#fff1c4', 0.12);
+  if (light > -0.05) return pal.l;
+  if (light > -0.43) return mix(pal.m, '#86768b', 0.13);
+  return mix(pal.d, '#776c80', 0.18);
+}
+
+// drawSprays: the crown from the current camera, back to front. keep: the share of the crown still on (below half, the
+// bare twigs show instead); the kit thins sprays by their k rank and shrinks each one a little.
+function drawSprays(T, { bark, keep, m, m2, share, palette }) {
+  const size = 0.74 + 0.26 * keep, pick = (s) => (m2 && s.j < share ? m2 : m || palette.leaf);
+  const kept = T.sprays.filter((s) => s.k < 0.56 + 0.44 * keep).sort((a, b) => depthOf(a.c) - depthOf(b.c));
+  let out = '';
+  for (const s of kept) {
+    const XY = P(...s.c), rx = s.r * size * CAM_K, ry = s.ry * size * CAM_K;
+    const to = sprayTransform(XY, s.tilt, rx, ry);
+    const shade = shadeOf(s, pick(s));
+    const outline = lobedD(s.outline.map(to));
+    if (rx / unitsPerPx() > 4.5) out += `<path d="${outline}" fill="${shade}" stroke="${mix(shade, '#585156', 0.32)}" stroke-width=".3"/>`;
+    else out += `<path d="${outline}" fill="${shade}"/>`;
+    if (rx / unitsPerPx() > 5) {
+      const light = dot(s.n, SUN) + 0.19 * (s.j - 0.5);
+      const accent = mix(shade, light < 0 ? '#726365' : '#fff4c7', 0.24);
+      let d = '';
+      for (const a of s.accents) {
+        const p0 = to([a.x, a.y]), c1 = to([a.x + a.dx * 0.18, a.y - 0.19]), p1 = to([a.x + a.dx, a.y - 0.18]);
+        const c2 = to([a.x + a.dx * 0.87, a.y - 0.01]);
+        d += `M${PATH_F(p0)}Q${PATH_F(c1)} ${PATH_F(p1)}Q${PATH_F(c2)} ${PATH_F(p0)}Z`;
+      }
+      out += `<path d="${d}" fill="${accent}"/>`;
+    }
+  }
+  // the wood under a crown that is still thin; a full crown hides it
+  return bareWood(T, { bark, keep }) + out;
+}
+
+// The branches as round-capped strokes with a slightly darker edge; pieces of one thickness share a path.
+function bareWood(T, { bark, keep }) {
+  const segs = keep < 0.5 ? T.segs.concat(T.twigs) : T.segs, rMax = Math.max(...segs.map((s) => s[2]));
+  const grp = new Map();
+  for (const [a, b, r] of segs) {
+    const k = r >= rMax * 0.99 ? 0 : r > rMax * 0.3 ? 1 : 2;
+    const g = grp.get(k) || { d: '', rs: 0, n: 0 };
+    g.d += pd([a, b], false); g.rs += r; g.n++; grp.set(k, g);
+  }
+  const byR = new Map();
+  for (const g of grp.values()) byR.set(g.rs / g.n, g.d);
+  let br = '';
+  const edgeC = mix(bark, INK, 0.45);
+  for (const r of [...byR.keys()].sort((p, q) => q - p)) {
+    const d = byR.get(r), W = 2 * r * CAM_K;
+    br += `<path d="${d}" fill="none" stroke="${edgeC}" style="stroke-width:${(W + 0.5).toFixed(2)}" stroke-linecap="round"/>`
+      + `<path d="${d}" fill="none" stroke="${bark}" style="stroke-width:${W.toFixed(2)}" stroke-linecap="round"/>`;
+  }
+  return br;
+}
+
+// drawCards: a spruce's needle cards, as before, merged by colour and side of the trunk. Every card winds the same way
+// (the spruce's tiers are built that way), so merging them cannot cancel any overlap.
+function drawCards(T, { bark, keep, m = null, m2 = null, share = 0, palette }) {
   const rw = camRows(), vw = visRow(), lw = litRow(), V = camV(), groups = [new Map(), new Map()];
   for (const lf of T.leaves) {
     if (lf.k >= keep) continue;
@@ -110,45 +205,17 @@ export function drawTree(T, { bark, keep = 1, m = null, m2 = null, share = 0, pa
     if (!e) g.set(lm, e = { d: '', m: '', l: '' });
     e[tk] += pdR(rw, lf.pts);
   }
-  const leafSVG = (g) => {
-    let s = '';
-    for (const [lm, e] of g) for (const k of ['d', 'm', 'l']) if (e[k]) s += `<path d="${e[k]}" fill="${lm[k]}" stroke="${INK}" stroke-width=".3" stroke-linejoin="round"/>`;
-    return s;
-  };
-  // wood as round-capped strokes with a slightly darker edge; pieces of one thickness share a path, thickest first
-  const byR = new Map();
-  const segs = keep < 0.5 ? T.segs.concat(T.twigs) : T.segs, rMax = Math.max(...segs.map((s) => s[2]));
-  const grp = new Map();
-  for (const [a, b, r] of segs) {
-    const k = r >= rMax * 0.99 ? 0 : r > rMax * 0.3 ? 1 : 2;
-    const g = grp.get(k) || { d: '', rs: 0, n: 0 };
-    g.d += pd([a, b], false); g.rs += r; g.n++; grp.set(k, g);
+  let leaves = '';
+  for (const g of groups) {
+    for (const [lm, e] of g) for (const k of ['d', 'm', 'l']) if (e[k]) leaves += `<path d="${e[k]}" fill="${lm[k]}" stroke="${INK}" stroke-width=".3" stroke-linejoin="round"/>`;
   }
-  for (const g of grp.values()) byR.set(g.rs / g.n, g.d);
-  let br = '';
-  const edgeC = mix(bark, INK, 0.45);
-  for (const r of [...byR.keys()].sort((p, q) => q - p)) {
-    const d = byR.get(r), W = 2 * r * CAM_K;
-    br += `<path d="${d}" fill="none" stroke="${edgeC}" style="stroke-width:${(W + 0.5).toFixed(2)}" stroke-linecap="round"/>`
-      + `<path d="${d}" fill="none" stroke="${bark}" style="stroke-width:${W.toFixed(2)}" stroke-linecap="round"/>`;
-  }
-  // a soft pigmented backing behind the whole crown, so gaps between leaves read as one mass, not as holes
-  let backing = '';
-  if (keep >= 0.5) {
-    const centre = P(T.x, T.z, T.zc), bins = new Array(20).fill(null);
-    for (const leaf of T.leaves) if (leaf.k < keep) for (const pt of leaf.pts) {
-      const q = P(...pt), dx = q[0] - centre[0], dy = q[1] - centre[1], r = dx * dx + dy * dy;
-      const i = Math.min(19, Math.floor((Math.atan2(dy, dx) + Math.PI) / (2 * Math.PI) * 20));
-      if (!bins[i] || bins[i].r < r) bins[i] = { q, r };
-    }
-    const rim = bins.filter(Boolean).map((b) => b.q), pigment = m || palette.leaf;
-    if (rim.length > 3) {
-      const path = rim.map(([x, y], i) => {
-        const p = rim[(i + rim.length - 1) % rim.length];
-        return (i ? 'L' : 'M') + f((p[0] + x) * 0.46 + centre[0] * 0.08) + ' ' + f((p[1] + y) * 0.46 + centre[1] * 0.08) + 'L' + f(x) + ' ' + f(y);
-      }).join('') + 'Z';
-      backing = `<path d="${path}" fill="${pigment.m}" stroke="${INK}" stroke-width=".5"/>`;
-    }
-  }
-  return br + backing + leafSVG(groups[0]) + leafSVG(groups[1]); // wood first: the crown covers its limbs
+  return bareWood(T, { bark, keep }) + leaves;
+}
+
+// drawTree(T, { bark, palette, keep, m, m2, share }): the markup for one tree from the current camera.
+// keep is the share of the crown still on; below half a crown the bare twigs show.
+export function drawTree(T, { bark, keep = 1, m = null, m2 = null, share = 0, palette }) {
+  if (offView([[T.x - T.ext, T.z - T.ext], [T.x + T.ext, T.z - T.ext], [T.x + T.ext, T.z + T.ext], [T.x - T.ext, T.z + T.ext]], 0, T.zTop)) return '';
+  const args = { bark, keep, m, m2, share, palette };
+  return T.kind === 'spray' ? drawSprays(T, args) : drawCards(T, args);
 }
