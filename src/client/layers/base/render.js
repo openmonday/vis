@@ -33,7 +33,9 @@ export function paintBase({ points, centroids, cells, containment = DEFAULT_CONT
   }
   for (const point of points) {
     const [X, Y] = P(point.x, point.z, 0.02);
-    const r = POINT_RADII[point.tier - 1] * CAM_K;
+    // The point never grows past the footprint it stands for: the layout keeps footprints apart, so two points stay
+    // apart too, and a big tier no longer reserves ground the Object does not take.
+    const r = Math.min(POINT_RADII[point.tier - 1], Math.min(point.footprint.w, point.footprint.d) / 2) * CAM_K;
     svg += `<circle cx="${f(X)}" cy="${f(Y)}" r="${f(r)}" fill="${point.colour}" stroke="${INK}" stroke-width="1"/>`;
   }
   for (const centroid of centroids) {

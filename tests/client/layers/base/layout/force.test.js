@@ -1,18 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import { forceLayout } from '../../../../../src/client/layers/base/layout/force.js';
 import { layout, DEFAULT_LAYOUT, LAYOUT_NAMES } from '../../../../../src/client/layers/base/layout/index.js';
+import { overlaps } from '../../../../../src/client/layers/base/layout/shared.js';
 
-// Several themes and mixed radii, listed on purpose out of id order.
+// Several themes and mixed footprints, listed on purpose out of id order. A few are turned, so the test does not
+// pass by keeping the rectangles square to the axes.
 const nodes = [
-  { id: 'w-2', theme: 'Writing', r: 0.9 },
-  { id: 't-1', theme: 'Tooling', r: 0.4 },
-  { id: 'd-1', theme: 'Data', r: 0.7 },
-  { id: 'w-1', theme: 'Writing', r: 0.3 },
-  { id: 't-2', theme: 'Tooling', r: 0.8 },
-  { id: 'd-2', theme: 'Data', r: 0.5 },
-  { id: 'd-3', theme: 'Data', r: 0.6 },
-  { id: 'o-1', theme: 'Orchard', r: 0.7 },
-  { id: 'o-2', theme: 'Orchard', r: 0.2 },
+  { id: 'w-2', theme: 'Writing', w: 1.8, d: 0.9, turn: 0 },
+  { id: 't-1', theme: 'Tooling', w: 0.8, d: 0.5, turn: 0.4 },
+  { id: 'd-1', theme: 'Data', w: 1.4, d: 1.0, turn: 0 },
+  { id: 'w-1', theme: 'Writing', w: 0.6, d: 0.6, turn: -1.2 },
+  { id: 't-2', theme: 'Tooling', w: 1.6, d: 0.7, turn: 0 },
+  { id: 'd-2', theme: 'Data', w: 1.0, d: 0.8, turn: 0.9 },
+  { id: 'd-3', theme: 'Data', w: 1.2, d: 0.6, turn: 0 },
+  { id: 'o-1', theme: 'Orchard', w: 1.4, d: 0.5, turn: 0 },
+  { id: 'o-2', theme: 'Orchard', w: 0.4, d: 0.4, turn: 0 },
 ];
 const byId = [...nodes].sort((a, b) => (a.id < b.id ? -1 : 1));
 
@@ -21,10 +23,9 @@ function expectApart(positions) {
     for (let j = i + 1; j < byId.length; j++) {
       const a = byId[i];
       const b = byId[j];
-      const p = positions.get(a.id);
-      const q = positions.get(b.id);
-      expect(Math.hypot(p.x - q.x, p.z - q.z), `${a.id} and ${b.id}`)
-        .toBeGreaterThanOrEqual(a.r + b.r - 1e-9);
+      const p = { ...a, ...positions.get(a.id) };
+      const q = { ...b, ...positions.get(b.id) };
+      expect(overlaps(p, q), `${a.id} and ${b.id}`).toBe(false);
     }
   }
 }
@@ -49,7 +50,7 @@ describe('forceLayout', () => {
     }
   });
 
-  it('keeps every pair of circles apart, including themes with one node', () => {
+  it('keeps every pair of footprints apart, including themes with one node', () => {
     expectApart(forceLayout(byId));
   });
 
@@ -60,7 +61,7 @@ describe('forceLayout', () => {
 
 describe('the layout switch', () => {
   it('lists the layouts, with force-directed as the default', () => {
-    expect(LAYOUT_NAMES).toEqual(['force']);
+    expect(LAYOUT_NAMES).toEqual(['force', 'pack']);
     expect(DEFAULT_LAYOUT).toBe('force');
   });
 
@@ -72,9 +73,10 @@ describe('the layout switch', () => {
     expect(() => layout('spiral', nodes)).toThrow(/unknown layout "spiral"/);
   });
 
-  it('throws on a duplicate Object id or a radius that is not above zero', () => {
-    expect(() => layout('force', [{ id: 'a', theme: 'A', r: 1 }, { id: 'a', theme: 'A', r: 1 }]))
+  it('throws on a duplicate Object id or a side that is not above zero', () => {
+    expect(() => layout('force', [{ id: 'a', theme: 'A', w: 1, d: 1 }, { id: 'a', theme: 'A', w: 1, d: 1 }]))
       .toThrow(/duplicate Object id/);
-    expect(() => layout('force', [{ id: 'a', theme: 'A', r: 0 }])).toThrow(/radius above zero/);
+    expect(() => layout('force', [{ id: 'a', theme: 'A', w: 0, d: 1 }])).toThrow(/width above zero/);
+    expect(() => layout('force', [{ id: 'a', theme: 'A', w: 1, d: 0 }])).toThrow(/depth above zero/);
   });
 });

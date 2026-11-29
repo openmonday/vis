@@ -7,7 +7,7 @@
 // on every run; and positions move directly each tick instead of building up a velocity. Pure: no DOM, no three.js.
 import { hashString } from '../../../world/hash.js';
 import { compareText } from '../../../world/text.js';
-import { distance, EPS } from './shared.js';
+import { collide, radiusOf } from './shared.js';
 
 export const TICKS = 300;                 // fixed, so the result is the same on every run
 export const ALPHA_MIN = 0.001;           // alpha falls geometrically from 1 to this over TICKS
@@ -35,9 +35,9 @@ function startPositions(sorted) {
   const themes = [...new Set(sorted.map(({ theme }) => theme))].sort(compareText);
   const pocket = new Map(themes.map((theme) => [theme, 0]));
   const count = new Map(themes.map((theme) => [theme, 0]));
-  for (const { theme, r } of sorted) {
-    pocket.set(theme, pocket.get(theme) + r * r);
-    count.set(theme, count.get(theme) + 1);
+  for (const node of sorted) {
+    pocket.set(node.theme, pocket.get(node.theme) + radiusOf(node) ** 2);
+    count.set(node.theme, count.get(node.theme) + 1);
   }
   for (const [theme, area] of pocket) pocket.set(theme, Math.sqrt(area));
   const widest = Math.max(...pocket.values());
@@ -58,29 +58,8 @@ function startPositions(sorted) {
   });
 }
 
-// One collision pass: every pair closer than the sum of its radii is pushed apart by half the overlap each. A
-// coincident pair is pushed along the x axis, which is the same on every run. Returns true when a pair moved.
-function collide(nodes) {
-  let moved = false;
-  for (let i = 0; i < nodes.length; i++) {
-    for (let j = i + 1; j < nodes.length; j++) {
-      const a = nodes[i];
-      const b = nodes[j];
-      const need = a.r + b.r;
-      const gap = distance(a, b);
-      if (gap >= need - EPS) continue;
-      const dx = gap > EPS ? (b.x - a.x) / gap : 1;
-      const dz = gap > EPS ? (b.z - a.z) / gap : 0;
-      const push = (need - gap) / 2;
-      a.x -= dx * push; a.z -= dz * push;
-      b.x += dx * push; b.z += dz * push;
-      moved = true;
-    }
-  }
-  return moved;
-}
-
-// nodes: [{ id, r, theme }], sorted by id. Returns Map<id, { x, z }>. Mutates only its own copies of the nodes.
+// nodes: [{ id, theme, w, d, turn }], sorted by id. w and d are the footprint, `turn` its rotation on the ground.
+// Returns Map<id, { x, z }>. Mutates only its own copies of the nodes.
 export function forceLayout(sorted) {
   const nodes = startPositions(sorted);
 

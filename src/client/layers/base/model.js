@@ -88,11 +88,12 @@ export function buildBase(summaries, mapping, layoutName = DEFAULT_LAYOUT, conta
     footprints.set(s.id, footprintOf(types.get(s.theme).type, heightFor(s.impact), s.id));
   }
 
-  // The radius the layout keeps clear is the larger of the footprint and the base layer's point, because the base
-  // view draws a point at POINT_RADII and the two must not look piled up when only that layer is shown.
-  const spacing = new Map(ordered.map(({ id, impact }) => [id, Math.max(radiusOf(footprints.get(id)), POINT_RADII[impact - 1])]));
-  const nodes = ordered.map(({ id, theme }) => ({ id, theme, r: spacing.get(id) }));
+  // The layout keeps each footprint's rectangle apart, so the plate packs the way a block of buildings does. A turn is
+  // the objects layer's to give: a building faces its street, which is known only after the boundaries are drawn.
+  const nodes = ordered.map(({ id, theme }) => ({ id, theme, ...footprints.get(id), turn: 0 }));
   const positions = layout(layoutName, nodes);
+  // The region shapes still hold a circle, because a region must cover its Objects whatever way they are turned.
+  const spacing = new Map(ordered.map(({ id }) => [id, radiusOf(footprints.get(id))]));
 
   const labels = [...byTheme.keys()].sort(compareText);
   const centroids = labels.map((label) => {

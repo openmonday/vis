@@ -29,7 +29,7 @@ Read `README.md` first. It holds the settled decisions and the open questions.
     shading and shape primitives) and `painter.js` (compiles ink markup to canvas).
   - `data/`: reads and checks the summaries and the mapping file.
   - `world/`: shared pure model: style, Object details, types, size, hashing, and text order.
-  - `layers/`: one folder per layer. Each holds `model.js` (pure data) and `render.js` (draws it in ink). The base layer also owns the layout: `layout/` (one force simulation, no boundary), `containment.js` (the region's
+  - `layers/`: one folder per layer. Each holds `model.js` (pure data) and `render.js` (draws it in ink). The base layer also owns the layout: `layout/` (the force simulation and the block packing, plus the rectangle collision both share, no boundary), `containment.js` (the region's
     circle or box, derived from the placed Objects), and `footprint.js`. `objects/` holds the pluggable Object styles, and `objects/style/ink/` is the current one: buildings, trees, palettes. `details/` draws what is not a session Object, including the pedestrians and cars (`figures.js`, `vehicles.js`). `index.js` builds the layer stack; `dispatch.js` draws it.
   - `NOTICE.md`: credits the drawing kit the ink style is ported from, and its licence.
 - `scripts/`: developer tooling. It holds the Vite data plugin and the comparison scripts. It is neither page code nor tests.

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildBase, GROUND_MARGIN, POINT_RADII } from '../../../../src/client/layers/base/model.js';
 import { CONTAINMENT_NAMES, containmentBounds } from '../../../../src/client/layers/base/containment.js';
-import { radiusOf } from '../../../../src/client/layers/base/layout/shared.js';
+import { radiusOf, overlaps } from '../../../../src/client/layers/base/layout/shared.js';
 import { themeStyle } from '../../../../src/client/world/style.js';
 
 const session = (id, theme, impact = 3) => ({ id, theme, impact, date: '2026-01-05' });
@@ -96,8 +96,9 @@ describe('buildBase', () => {
       for (let j = i + 1; j < points.length; j++) {
         const a = points[i];
         const b = points[j];
-        const apart = Math.hypot(a.x - b.x, a.z - b.z);
-        expect(apart, `${a.id} and ${b.id}`).toBeGreaterThanOrEqual(radius(a) + radius(b) - 1e-9);
+        // buildBase places every Object square to the axes; the objects layer turns it later.
+        const body = (point) => ({ ...point.footprint, x: point.x, z: point.z, turn: 0 });
+        expect(overlaps(body(a), body(b)), `${a.id} and ${b.id}`).toBe(false);
       }
     }
   });

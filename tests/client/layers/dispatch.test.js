@@ -8,7 +8,7 @@ const outline = {
 const bounds = { minX: 0, maxX: 3, minZ: 0, maxZ: 5 };
 const results = {
   base: {
-    points: [{ id: 'session', x: 1, z: 1, tier: 1, colour: '#888888' }],
+    points: [{ id: 'session', x: 1, z: 1, tier: 1, colour: '#888888', footprint: { w: 1, d: 1 } }],
     centroids: [{ label: 'Writing', x: 2, z: 2, radius: 1,
       box: { minX: 1, maxX: 3, minZ: 1, maxZ: 3 } }],
     cells: [outline],

@@ -1,31 +1,36 @@
 // The layout switch: one interface for the simulation that positions every Object. The page switches layouts, so a
 // second one can be added here without touching the layers.
 //
-// Input: nodes [{ id, r, theme }], where r is the circumscribed radius of the Object's footprint. Output:
+// Input: nodes [{ id, theme, w, d, turn }], the Object's footprint (w by d) and its rotation on the ground. Output:
 // Map<id, { x, z }>, the position of every node. No node is dropped.
 //
 // Every layout gets the nodes in id order and is deterministic before it runs, so the input order never matters.
 //
-// Layouts: force (force-directed, the default).
+// Layouts: force (force-directed, the default), pack (theme discs packed together).
 import { compareText } from '../../../world/text.js';
 import { forceLayout } from './force.js';
+import { packLayout } from './pack.js';
 
 const LAYOUTS = {
   force: forceLayout,
+  pack: packLayout,
 };
 
 export const LAYOUT_NAMES = Object.keys(LAYOUTS);
-export const DEFAULT_LAYOUT = 'force';
+export const DEFAULT_LAYOUT = 'pack';
 
 // Checks the nodes, which is a programmer error if it fails. Returns the nodes in id order.
 function ordered(nodes) {
   const ids = new Set();
-  for (const { id, r } of nodes) {
+  for (const { id, w, d } of nodes) {
     if (ids.has(id)) throw new Error(`duplicate Object id "${id}"`);
     ids.add(id);
-    if (!(r > 0) || !Number.isFinite(r)) throw new Error(`Object "${id}" needs a radius above zero`);
+    if (!(w > 0) || !Number.isFinite(w)) throw new Error(`Object "${id}" needs a width above zero`);
+    if (!(d > 0) || !Number.isFinite(d)) throw new Error(`Object "${id}" needs a depth above zero`);
   }
-  return [...nodes].sort((a, b) => compareText(a.id, b.id));
+  // An Object with no turn in the objects layer stands square to the axes.
+  return [...nodes].map((node) => ({ ...node, turn: node.turn ?? 0 }))
+    .sort((a, b) => compareText(a.id, b.id));
 }
 
 export function layout(name, nodes) {
