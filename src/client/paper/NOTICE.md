@@ -1,4 +1,4 @@
-# Vendored: papercraft kit
+# Papercraft kit
 
 `paperkit-2d.js`, `paperkit-3d.js` and `paper-motion.js` are copied unchanged from the papercraft skill's
 `assets/lib/` (https://github.com/xikhar/papercraft, MIT; see `LICENSE` beside this file). They provide the paper

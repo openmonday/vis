@@ -1,7 +1,7 @@
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
-import { dataPlugin } from './src/client/data/dev-plugin.js';
+import { dataPlugin } from './scripts/vite-data-plugin.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 

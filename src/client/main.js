@@ -1,12 +1,14 @@
 // The world page: reads the session summaries and mapping file, shows the selected layers, and lists
 // what could not be used. Read-only. It calls no AI model.
 import * as THREE from 'three';
-import { readWorldData } from './data/summaries.js';
-import { makeRig } from './scene/rig.js';
-import { METHOD_NAMES } from './layout/arrange.js';
-import { DEFAULT_PLACEMENT, PLACEMENT_NAMES } from './layout/object-placement.js';
-import { buildLayers, DEFAULT_LAYER_CHOICE, LAYER_CHOICES, visibleLayers } from './layers/stack.js';
-import { drawLayer, usesPaperRig } from './render/layers.js';
+import { makeCameraRig } from './app/camera.js';
+import { addSwitch, describeProblems, listInto } from './app/hud.js';
+import { readWorldData } from './data/read.js';
+import { drawLayer, usesPaperRig } from './layers/dispatch.js';
+import { makeRig } from './render/rig.js';
+import { buildLayers, DEFAULT_LAYER_CHOICE, LAYER_CHOICES, visibleLayers } from './layers/index.js';
+import { DEFAULT_PLACEMENT, PLACEMENT_NAMES } from './layers/base/placement/index.js';
+import { METHOD_NAMES } from './layers/base/region/index.js';
 
 const $ = (id) => document.getElementById(id);
 const FOV = 26;      // degrees, vertical; as in the preview
@@ -49,6 +51,7 @@ const scene = new THREE.Scene();
 const plainBackdrop = new THREE.Color(BACKDROP);
 scene.background = plainBackdrop;
 const camera = new THREE.PerspectiveCamera(FOV, innerWidth / innerHeight, 0.5, 200);
+const cameraRig = makeCameraRig(camera, { yaw: 0.35, pitch: 0.5, distance: 6.8, eyeHeight: EYE_HEIGHT });
 
 function makeAtlasBackdrop() {
   const tile = document.createElement('canvas');
@@ -65,69 +68,6 @@ function makeAtlasBackdrop() {
   backdrop.wrapS = backdrop.wrapT = THREE.RepeatWrapping;
   backdrop.repeat.set(innerWidth / ATLAS_TILE, innerHeight / ATLAS_TILE);
   return backdrop;
-}
-
-// Orbit state, as in the preview: drag to rotate, wheel to zoom. The zoom range scales with the framing distance,
-// since the world's size depends on how many sessions there are.
-const target = new THREE.Vector3(0, EYE_HEIGHT, 0);
-let yaw = 0.35, pitch = 0.5, dist = 6.8, minDist = 1, maxDist = 30;
-function placeCamera() {
-  camera.position.set(
-    target.x + Math.sin(yaw) * Math.cos(pitch) * dist,
-    target.y + Math.sin(pitch) * dist,
-    target.z + Math.cos(yaw) * Math.cos(pitch) * dist,
-  );
-  camera.lookAt(target);
-}
-
-// Distance that fits every corner of the ground in the current orbit direction, including perspective depth.
-function extentDistance({ minX, maxX, minZ, maxZ }) {
-  const tanV = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
-  const tanH = tanV * camera.aspect;
-  placeCamera();
-  const inverseRotation = camera.quaternion.clone().invert();
-  const corners = [minX, maxX].flatMap((x) => [minZ, maxZ].map((z) => new THREE.Vector3(x, 0, z)));
-  return Math.max(...corners.map((corner) => {
-    corner.sub(target).applyQuaternion(inverseRotation);
-    return corner.z + Math.max(Math.abs(corner.x) / tanH, Math.abs(corner.y) / tanV);
-  })) * 1.15;
-}
-
-// Include the ground edges because they bound the visible Voronoi polygons.
-function frameWorld(bounds) {
-  const centre = new THREE.Vector3((bounds.minX + bounds.maxX) / 2, 0, (bounds.minZ + bounds.maxZ) / 2);
-  const radius = Math.max(bounds.maxX - bounds.minX, bounds.maxZ - bounds.minZ) / 2;
-  target.copy(centre);
-  dist = extentDistance(bounds);
-  minDist = dist / 4;
-  maxDist = dist * 3;
-  // The lens reads the camera's depth range when it is made, so it is set first.
-  camera.near = dist * 0.02;
-  camera.far = dist * 8;
-  camera.updateProjectionMatrix();
-  placeCamera();
-  return { centre, radius };
-}
-
-function listInto(el, items) {
-  el.replaceChildren(...items.map((text) => {
-    const li = document.createElement('li');
-    li.textContent = text;
-    return li;
-  }));
-}
-
-// Problems are shown as one line per cause, with the number of sessions it affects.
-function describeProblems(warnings, records) {
-  const lines = warnings.map((w) => `${w.source}: ${w.problem}`);
-  const byCause = new Map();
-  for (const r of records) {
-    for (const cause of [r.error, r.problem]) {
-      if (cause) byCause.set(cause, (byCause.get(cause) ?? 0) + 1);
-    }
-  }
-  for (const [cause, count] of byCause) lines.push(`${count} session${count === 1 ? '' : 's'}: ${cause}`);
-  return lines;
 }
 
 // Printed faces own textures; the sheets and their normal maps belong to the rig.
@@ -148,23 +88,6 @@ function disposeWorld(group, paper) {
   }
   for (const texture of textures) texture.dispose();
   for (const geometry of geometries) geometry.dispose();
-}
-
-// A switch at the foot of the panel. names are the method names; labels maps them to the text shown.
-function addSwitch(text, names, labels, initial, onChange) {
-  const label = document.createElement('label');
-  label.textContent = `${text} `;
-  const select = document.createElement('select');
-  for (const name of names) {
-    const option = document.createElement('option');
-    option.value = name;
-    option.textContent = labels[name] ?? name;
-    select.append(option);
-  }
-  select.value = initial;
-  select.addEventListener('change', () => onChange(select.value));
-  label.append(select);
-  $('panel').append(label);
 }
 
 async function main() {
@@ -195,9 +118,11 @@ async function main() {
   function setAtlasView(enabled) {
     if (atlasView === enabled) return;
     atlasView = enabled;
-    yaw = enabled ? 0.25 : 0.35;
-    pitch = enabled ? 0.94 : 0.5;
-    camera.fov = enabled ? ATLAS_FOV : FOV;
+    cameraRig.setView({
+      yaw: enabled ? 0.25 : 0.35,
+      pitch: enabled ? 0.94 : 0.5,
+      fov: enabled ? ATLAS_FOV : FOV,
+    });
     if (enabled) atlasBackdrop ??= makeAtlasBackdrop();
     scene.background = enabled ? atlasBackdrop : plainBackdrop;
     scene.backgroundIntensity = enabled ? 1.45 : 1; // counter the paper grade's highlight roll-off
@@ -227,7 +152,7 @@ async function main() {
       paperView = usesPaperRig(visible);
       records = results.base.points;
       placed = records.filter(({ x }) => x !== null).length;
-      const { centre, radius } = frameWorld(results.base.bounds);
+      const { centre, radius } = cameraRig.frame(results.base.bounds);
       rig.frame(centre, radius);
       world = new THREE.Group();
       const context = { results, visible, registerAnimation: (animate) => animations.push(animate) };
@@ -257,17 +182,16 @@ async function main() {
     rig.setSize(innerWidth, innerHeight);
   });
   let drag = null;
-  renderer.domElement.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY, yaw, pitch }; });
+  renderer.domElement.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY }; });
   addEventListener('pointerup', () => { drag = null; });
   addEventListener('pointermove', (e) => {
     if (!drag) return;
-    yaw = drag.yaw - (e.clientX - drag.x) * 0.006;
-    pitch = Math.min(1.3, Math.max(0.15, drag.pitch + (e.clientY - drag.y) * 0.004));
-    placeCamera();
+    cameraRig.orbit(e.clientX - drag.x, e.clientY - drag.y);
+    drag.x = e.clientX;
+    drag.y = e.clientY;
   });
   renderer.domElement.addEventListener('wheel', (e) => {
-    dist = Math.min(maxDist, Math.max(minDist, dist * Math.exp(e.deltaY * 0.001)));
-    placeCamera();
+    cameraRig.zoom(e.deltaY);
     e.preventDefault();
   }, { passive: false });
   renderer.setAnimationLoop((timestamp) => {

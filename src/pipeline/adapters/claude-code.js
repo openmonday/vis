@@ -1,5 +1,8 @@
 import { readFile } from 'node:fs/promises';
-import { collectStrings, extractSvgs, formatLocalDate, makeSession } from '../session.js';
+import { formatLocalDate } from '../session/date.js';
+import { makeSession } from '../session/index.js';
+import { extractSvgs } from '../session/svg.js';
+import { collectStrings } from '../session/text.js';
 
 // Reads one Claude Code session file, given as text. The session ID is taken from
 // `sessionId`, which most line types carry. Only `user` and `assistant` lines are read;

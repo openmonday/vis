@@ -1,5 +1,8 @@
 import { readFile } from 'node:fs/promises';
-import { collectStrings, extractSvgs, formatLocalDate, makeSession } from '../session.js';
+import { formatLocalDate } from '../session/date.js';
+import { makeSession } from '../session/index.js';
+import { extractSvgs } from '../session/svg.js';
+import { collectStrings } from '../session/text.js';
 
 // Reads one pi session file, given as text. Only the header and message lines are read;
 // any other line, or a line that does not parse, is skipped and counted.
