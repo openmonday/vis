@@ -8,6 +8,7 @@ const valid = (id = 'pi-1') => ({
   source: { app: 'pi' },
   qa: [{ q: 'Which tool?', a: 'Vite', model: 'model-a' }],
   theme: 'Tooling',
+  keywords: ['Vite', 'Build setup'],
   impact: 3,
   images: [],
 });
@@ -61,6 +62,17 @@ describe('summaryProblems', () => {
     expect(summaryProblems({ ...valid(), images: [{ file: '../x.svg' }] }, 'pi-1')).toEqual([
       expect.stringMatching(/^images\[0\]\.file /),
     ]);
+  });
+
+  it('checks the keywords: 1 to 5, each 1 to 12 characters, trimmed and unique', () => {
+    const keywordError = (keywords) => summaryProblems({ ...valid(), keywords }, 'pi-1');
+    expect(keywordError([])).toEqual([expect.stringMatching(/^keywords /)]);
+    expect(keywordError(['a', 'b', 'c', 'd', 'e', 'f'])).toEqual([expect.stringMatching(/^keywords /)]);
+    expect(keywordError(['abcdefghijklm'])).toEqual([expect.stringMatching(/^keywords /)]);
+    expect(keywordError([' padded'])).toEqual([expect.stringMatching(/^keywords /)]);
+    expect(keywordError(['same', 'same'])).toEqual([expect.stringMatching(/^keywords /)]);
+    expect(keywordError(['Bakery', '茶房', 'a'])).toEqual([]);
+    expect(keywordError(['abcdefghijkl'])).toEqual([]);
   });
 
   it('accepts a valid summary with an SVG image', () => {

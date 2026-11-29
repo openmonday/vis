@@ -9,6 +9,7 @@ const valid = (id = 'pi-1') => ({
   source: { app: 'pi' },
   qa: [{ q: 'Which tool?', a: 'Vite', model: 'model-a' }],
   theme: 'Tooling',
+  keywords: ['Vite', 'Build setup'],
   impact: 3,
   images: [],
 });

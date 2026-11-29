@@ -19,6 +19,7 @@ const goodSummary = (over = {}) => ({
   source: { app: 'pi' },
   qa: [{ q: 'What bed?', a: 'The north one.', model: 'claude-sonnet-5-5' }],
   theme: 'Gardening',
+  keywords: ['Vite', 'Build setup'],
   impact: 3,
   images: [{ file: svgFile, alt: 'a circle' }],
   ...over,

@@ -11,6 +11,20 @@ const SVG_FILE_NAME = /^[^/\\]+\.svg$/; // a bare file name, kept in the session
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isText = (v) => typeof v === 'string' && v.trim() !== '';
 
+// Keywords: 1 to 5 per session, each 1 to 12 characters, trimmed and unique. A keyword may name a shop on a shopfront.
+export const KEYWORD_COUNT = [1, 5];
+export const KEYWORD_LENGTH = 12;
+export function keywordsOk(value) {
+  if (!Array.isArray(value) || value.length < KEYWORD_COUNT[0] || value.length > KEYWORD_COUNT[1]) return false;
+  const seen = new Set();
+  for (const word of value) {
+    if (typeof word !== 'string' || word !== word.trim() || word === '') return false;
+    if ([...word].length > KEYWORD_LENGTH || seen.has(word)) return false;
+    seen.add(word);
+  }
+  return true;
+}
+
 function isRealDate(value) {
   if (typeof value !== 'string' || !DATE_PATTERN.test(value)) return false;
   const d = new Date(`${value}T00:00:00Z`);
@@ -30,6 +44,9 @@ export function summaryProblems(summary, dirName) {
   if (!isText(summary.summary)) add('summary', 'is missing or empty');
   if (!isObject(summary.source) || !APPS.includes(summary.source.app)) add('source.app', `must be one of ${APPS.join(', ')}`);
   if (!isText(summary.theme)) add('theme', 'is missing or empty');
+  if (!keywordsOk(summary.keywords)) {
+    add('keywords', `must be a list of ${KEYWORD_COUNT[0]} to ${KEYWORD_COUNT[1]} keywords, each 1 to ${KEYWORD_LENGTH} characters, unique`);
+  }
   if (!Number.isInteger(summary.impact) || summary.impact < 1 || summary.impact > 5) {
     add('impact', 'must be an integer from 1 to 5');
   }

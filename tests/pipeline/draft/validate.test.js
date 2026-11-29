@@ -20,6 +20,7 @@ const goodSummary = (over = {}) => ({
   source: { app: 'pi' },
   qa: [{ q: 'What bed?', a: 'The north one.', model: 'claude-sonnet-5-5' }],
   theme: 'Gardening',
+  keywords: ['Vite', 'Build setup'],
   impact: 3,
   images: [],
   ...over,
@@ -72,6 +73,8 @@ describe('checkDraft', () => {
 
   it.each([
     ['empty theme', { theme: '' }, 'theme'],
+    ['no keywords', { keywords: [] }, 'keywords'],
+    ['keyword too long', { keywords: ['abcdefghijklm'] }, 'keywords'],
     ['qa with zero items', { qa: [] }, 'qa'],
     ['qa with six items', { qa: Array.from({ length: 6 }, () => ({ q: 'q', a: 'a', model: 'm' })) }, 'qa'],
     ['impact of 0', { impact: 0 }, 'impact'],
