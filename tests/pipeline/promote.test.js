@@ -25,6 +25,7 @@ const goodSummary = (over = {}) => ({
 
 let root;
 let summariesDir;
+let mappingPath;
 
 async function writeDraft(dirName, summary, files = {}) {
   const dir = join(root, 'staging', dirName);
@@ -39,6 +40,7 @@ const exists = (p) => readFile(p).then(() => true, () => false);
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), 'promote-'));
   summariesDir = join(root, 'summaries');
+  mappingPath = join(root, 'mapping.json');
   await mkdir(summariesDir, { recursive: true });
 });
 
@@ -50,7 +52,7 @@ describe('promoteDraft', () => {
   it('scenario 1: a valid draft is promoted with its listed SVG, and the staging directory is removed', async () => {
     const summaryText = JSON.stringify(goodSummary());
     const dir = await writeDraft('pi-1', summaryText, { [svgFile]: SVG });
-    const result = await promoteDraft(dir, session, { summariesDir });
+    const result = await promoteDraft(dir, session, { summariesDir, mappingPath });
 
     expect(result).toEqual({ promoted: true, problems: [] });
     const target = join(summariesDir, 'pi-1');
@@ -62,7 +64,7 @@ describe('promoteDraft', () => {
 
   it('scenario 2: an invalid draft is not promoted, stays in staging, and reports the field', async () => {
     const dir = await writeDraft('pi-1', goodSummary({ theme: '' }), { [svgFile]: SVG });
-    const result = await promoteDraft(dir, session, { summariesDir });
+    const result = await promoteDraft(dir, session, { summariesDir, mappingPath });
 
     expect(result.promoted).toBe(false);
     expect(result.problems.map((p) => p.field)).toEqual(['theme']);
@@ -74,7 +76,7 @@ describe('promoteDraft', () => {
     await mkdir(join(summariesDir, 'pi-1'));
     await writeFile(join(summariesDir, 'pi-1', 'summary.json'), 'existing');
     const dir = await writeDraft('pi-1', goodSummary(), { [svgFile]: SVG });
-    const result = await promoteDraft(dir, session, { summariesDir });
+    const result = await promoteDraft(dir, session, { summariesDir, mappingPath });
 
     expect(result.promoted).toBe(false);
     expect(await readFile(join(summariesDir, 'pi-1', 'summary.json'), 'utf8')).toBe('existing');
@@ -83,15 +85,38 @@ describe('promoteDraft', () => {
 
   it('refuses a draft directory that has an extra file not listed in images, so the promoted directory holds only what is listed', async () => {
     const dir = await writeDraft('pi-1', goodSummary(), { [svgFile]: SVG, 'leftover.txt': 'x' });
-    const result = await promoteDraft(dir, session, { summariesDir });
+    const result = await promoteDraft(dir, session, { summariesDir, mappingPath });
     expect(result.promoted).toBe(false);
     expect(await readdir(summariesDir)).toEqual([]);
   });
 
   it('a draft with no session in the raw logs is refused', async () => {
     const dir = await writeDraft('pi-1', goodSummary(), { [svgFile]: SVG });
-    const result = await promoteDraft(dir, null, { summariesDir });
+    const result = await promoteDraft(dir, null, { summariesDir, mappingPath });
     expect(result.promoted).toBe(false);
     expect(result.problems.map((p) => p.field)).toEqual(['id']);
+  });
+
+  it('a valid draft with a new theme gets a type in the mapping file', async () => {
+    const dir = await writeDraft('pi-1', goodSummary({ theme: 'Gardening' }), { [svgFile]: SVG });
+    await promoteDraft(dir, session, { summariesDir, mappingPath });
+    const mapping = JSON.parse(await readFile(mappingPath, 'utf8'));
+    expect(mapping.types).toEqual(['tree', 'building']);
+    expect(['tree', 'building']).toContain(mapping.themes.Gardening);
+  });
+
+  it('a later promotion with a theme that already has a type reuses that type', async () => {
+    await writeFile(mappingPath, JSON.stringify({ types: ['tree', 'building'], themes: { Gardening: 'building' } }));
+    const dir = await writeDraft('pi-1', goodSummary({ theme: 'Gardening' }), { [svgFile]: SVG });
+    await promoteDraft(dir, session, { summariesDir, mappingPath });
+    const mapping = JSON.parse(await readFile(mappingPath, 'utf8'));
+    expect(mapping.themes.Gardening).toBe('building');
+  });
+
+  it('an invalid draft leaves the mapping file untouched', async () => {
+    await writeFile(mappingPath, JSON.stringify({ types: ['tree', 'building'], themes: {} }));
+    const dir = await writeDraft('pi-1', goodSummary({ theme: 'Gardening', impact: 9 }), { [svgFile]: SVG });
+    await promoteDraft(dir, session, { summariesDir, mappingPath });
+    expect(JSON.parse(await readFile(mappingPath, 'utf8')).themes).toEqual({});
   });
 });
