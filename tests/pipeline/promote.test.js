@@ -7,7 +7,7 @@ import { extractSvgs, makeSession } from '../../src/pipeline/session.js';
 
 const SVG = '<svg xmlns="http://www.w3.org/2000/svg"><circle r="1"/></svg>';
 const session = makeSession({
-  id: 'pi-1', date: '2026-03-14', app: 'pi', messages: [], svgs: extractSvgs([SVG]),
+  id: 'pi-1', date: '2026-03-14', app: 'pi', messages: [], svgs: extractSvgs([SVG]), models: ['claude-sonnet-5-5'],
 });
 const svgFile = session.svgs[0].name;
 

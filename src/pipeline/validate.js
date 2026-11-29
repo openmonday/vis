@@ -83,6 +83,9 @@ export async function checkDraft(draftDir, session, { summariesDir }) {
       for (const key of ['q', 'a', 'model']) {
         if (!isText(item[key])) add(`qa[${i}].${key}`, 'missing or empty');
       }
+      if (session && isText(item.model) && !session.models.includes(item.model)) {
+        add(`qa[${i}].model`, `"${item.model}" does not appear in the raw log`);
+      }
     });
   }
 

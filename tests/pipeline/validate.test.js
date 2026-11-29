@@ -8,7 +8,7 @@ import { extractSvgs, makeSession } from '../../src/pipeline/session.js';
 const SVG = '<svg xmlns="http://www.w3.org/2000/svg"><circle r="1"/></svg>';
 const OTHER_SVG = '<svg viewBox="0 0 2 2"><rect width="1" height="1"/></svg>';
 const session = makeSession({
-  id: 'pi-1', date: '2026-03-14', app: 'pi', messages: [], svgs: extractSvgs([SVG]),
+  id: 'pi-1', date: '2026-03-14', app: 'pi', messages: [], svgs: extractSvgs([SVG]), models: ['claude-sonnet-5-5'],
 });
 const svgFile = session.svgs[0].name;
 
@@ -87,7 +87,7 @@ describe('checkDraft', () => {
   });
 
   it('scenario 2: accepts codex as an app', async () => {
-    const codexSession = makeSession({ id: 'pi-1', date: '2026-03-14', app: 'codex', messages: [], svgs: [] });
+    const codexSession = makeSession({ id: 'pi-1', date: '2026-03-14', app: 'codex', messages: [], svgs: [], models: ['claude-sonnet-5-5'] });
     const dir = await writeDraft('pi-1', goodSummary({ source: { app: 'codex' } }));
     expect(await checkDraft(dir, codexSession, { summariesDir })).toEqual([]);
   });
@@ -95,6 +95,16 @@ describe('checkDraft', () => {
   it('scenario 2: a qa item with an empty model is rejected and names the item', async () => {
     const dir = await writeDraft('pi-1', goodSummary({ qa: [{ q: 'q', a: 'a', model: '' }] }));
     expect(fieldsOf(await checkDraft(dir, session, { summariesDir }))).toEqual(['qa[0].model']);
+  });
+
+  it('a qa model that does not appear in the raw log is rejected and names the item', async () => {
+    const dir = await writeDraft('pi-1', goodSummary({ qa: [{ q: 'q', a: 'a', model: 'made-up-model' }] }));
+    expect(fieldsOf(await checkDraft(dir, session, { summariesDir }))).toEqual(['qa[0].model']);
+  });
+
+  it('a qa model that appears in the raw log is accepted', async () => {
+    const dir = await writeDraft('pi-1', goodSummary({ qa: [{ q: 'q', a: 'a', model: 'claude-sonnet-5-5' }] }));
+    expect(await checkDraft(dir, session, { summariesDir })).toEqual([]);
   });
 
   it('scenario 3: an id that differs from the directory name is rejected', async () => {
@@ -176,7 +186,7 @@ describe('checkDrafts', () => {
     const bad = await writeDraft('pi-2', goodSummary({ id: 'pi-2', theme: '' }));
     const results = await checkDrafts([
       { draftDir: good, session },
-      { draftDir: bad, session: makeSession({ id: 'pi-2', date: '2026-03-14', app: 'pi', messages: [], svgs: [] }) },
+      { draftDir: bad, session: makeSession({ id: 'pi-2', date: '2026-03-14', app: 'pi', messages: [], svgs: [], models: ['claude-sonnet-5-5'] }) },
     ], { summariesDir });
     expect(results.map((r) => r.draftDir)).toEqual([good, bad]);
     expect(results[0].problems).toEqual([]);
