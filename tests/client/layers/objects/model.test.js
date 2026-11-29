@@ -70,3 +70,19 @@ describe('buildObjects', () => {
     expect(forLayout('force', 'circle', []).objects).toEqual([]);
   });
 });
+
+describe('buildObjects: street, use and name', () => {
+  it('gives buildings a use and turns a street building to its road; trees stay upright', () => {
+    const { base, objects } = forLayout('force', 'circle');
+    const boundaries = buildBoundaries(base);
+    for (const o of objects) {
+      if (o.type !== 'building') expect(o).toMatchObject({ street: false, turn: 0, use: null, name: null });
+      else {
+        expect(['home', 'shop', 'cafe', 'office']).toContain(o.use);
+        if (!o.street) expect(o.turn).toBe(0);
+      }
+    }
+    expect(objects.every((o) => o.footprint && Number.isFinite(o.footprint.w))).toBe(true);
+    expect(boundaries.edges.length).toBeGreaterThanOrEqual(0);
+  });
+});

@@ -2,23 +2,24 @@
 // Trees are built once per session and only projected by a paint; buildings are cheap enough to lay out each time.
 import { buildingParams, variantFor } from '../../../../world/size.js';
 import { depthOf } from '../../../../app/projection.js';
-import { buildingMarkup, placeholderMarkup } from './building.js';
+import { outlineKind, outlineRing } from '../../../../world/outline.js';
+import { buildingMarkup, frameOf, placeholderMarkup } from './building.js';
 import { buildingPalette, treePalette } from './palette.js';
 import { TREE_STYLES, drawTree, makeTree } from './tree.js';
 
 const trees = new Map();
 
 // The footprint corner nearest the viewer: ordering Objects by it keeps a row of neighbours from overlapping wrongly.
-function nearCorner(x0, y0, x1, y1, h) {
+function nearCorner(corners, h) {
   let best = null;
-  for (const [x, y] of [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]) {
+  for (const [x, y] of corners) {
     const d = depthOf([x, y, h / 2]);
     if (!best || d > best.d) best = { d, at: [x, y, h / 2] };
   }
   return best.at;
 }
 
-export function inkObject({ id, type, style, height, shade, x, z }) {
+export function inkObject({ id, type, style, height, shade, x, z, turn = 0, use = null, toRoad = null, name = null }) {
   const variant = variantFor(id);
   const h = height * variant.scale;
 
@@ -43,18 +44,21 @@ export function inkObject({ id, type, style, height, shade, x, z }) {
 
   if (type === 'building') {
     const p = buildingParams(h, variant);
-    const x0 = x - p.w / 2, x1 = x + p.w / 2, y0 = z - p.d / 2, y1 = z + p.d / 2;
-    const roof = variant.seed % 4 === 0 ? 'flat' : 'gabled';
-    const wallH = roof === 'flat' ? h - 0.03 : p.wallH;
+    const ring = outlineRing(outlineKind(id), p.w, p.d, variant.seed);
+    const frame = frameOf({ x, z, turn });
+    const corners = ring.map(([a, b]) => frame.W([a, b, 0]));
+    // A rectangle is gabled; an L or a notch has no ridge that fits it, so it takes a flat roof.
+    const gabled = ring.length === 4 && variant.seed % 4 !== 0;
+    const wallH = gabled ? p.wallH : h - 0.03;
     const palette = buildingPalette(style, shade, variant.seed);
     return {
       key: `object:${id}`,
-      at: nearCorner(x0, y0, x1, y1, h),
-      fp: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]],
+      at: nearCorner(corners, h),
+      fp: corners,
       z1: h,
       build: () => buildingMarkup({
-        x, z, x0, y0, x1, y1, wallH, roofH: h - wallH, P: palette,
-        seed: variant.seed, roof, cols: variant.cols,
+        ring, wallH, roofH: h - wallH, P: palette, frame, seed: variant.seed,
+        roof: gabled ? 'gabled' : 'flat', cols: variant.cols, use, toRoad, name, roofTex: palette.roofTex,
       }),
     };
   }

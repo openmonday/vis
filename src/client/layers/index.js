@@ -10,12 +10,13 @@ function groundFromObjects(objects, { base, boundaries }) {
   return buildGround(objects.map(({ id, type }) => ({ theme: themes.get(id), type })), boundaries);
 }
 
-// Draw order is build order. Each builder after base receives the previous result and a lookup of
-// lower results (for example, a ground builder can read both Objects and their boundaries).
+// Draw order is build order. Each builder after base receives the previous result, a lookup of lower results (for
+// example, a ground builder can read both Objects and their boundaries), and the session summaries (the Objects read
+// their keywords from them).
 const LAYERS = [
   { id: 'base', build: buildBase },
   { id: 'boundaries', build: buildBoundaries },
-  { id: 'objects', build: buildObjects },
+  { id: 'objects', build: (previous, results, summaries) => buildObjects(previous, results, summaries) },
   { id: 'ground', build: groundFromObjects },
   { id: 'details', build: (ground, results) => buildDetails(ground, results) },
 ];
@@ -41,7 +42,7 @@ export function buildLayers(choice, summaries, mapping, layout, containment) {
   const highest = visibleLayers(choice).at(-1);
   let previous, results = {};
   for (const { id, build } of LAYERS) {
-    previous = id === 'base' ? build(summaries, mapping, layout, containment) : build(previous, results);
+    previous = id === 'base' ? build(summaries, mapping, layout, containment) : build(previous, results, summaries);
     results = { ...results, [id]: previous };
     if (id === highest) break;
   }
