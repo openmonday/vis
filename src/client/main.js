@@ -1,8 +1,7 @@
-// The world page: reads the session summaries and mapping file, shows the selected layers or the legacy
-// Object view, and lists what could not be used. Read-only. It calls no AI model.
+// The world page: reads the session summaries and mapping file, shows the selected layers, and lists
+// what could not be used. Read-only. It calls no AI model.
 import * as THREE from 'three';
 import { readWorldData } from './data/summaries.js';
-import { buildWorld, describeWorld, GROUND_MARGIN, groundBounds } from './world.js';
 import { makeRig } from './scene/rig.js';
 import { DEFAULT_METHOD, METHOD_NAMES } from './layout/arrange.js';
 import { DEFAULT_PLACEMENT, PLACEMENT_NAMES } from './layout/object-placement.js';
@@ -12,12 +11,8 @@ import { drawLayer, usesPaperRig } from './render/layers.js';
 const $ = (id) => document.getElementById(id);
 const FOV = 26;      // degrees, vertical; as in the preview
 const EYE_HEIGHT = 1.1;
-const PAD = 2;       // world units around the Objects when the camera first frames them
-const OBJECT_VIEW = 'object-view';
-const VIEW_NAMES = [...LAYER_CHOICES.map(({ value }) => value), OBJECT_VIEW];
-const VIEW_LABELS = Object.fromEntries([
-  ...LAYER_CHOICES.map(({ value, label }) => [value, label]), [OBJECT_VIEW, 'Object view'],
-]);
+const LAYER_NAMES = LAYER_CHOICES.map(({ value }) => value);
+const LAYER_LABELS = Object.fromEntries(LAYER_CHOICES.map(({ value, label }) => [value, label]));
 
 // The names shown in the switch. Method A (even circle) is reserved and not listed.
 const METHOD_LABELS = {
@@ -57,13 +52,6 @@ function placeCamera() {
   camera.lookAt(target);
 }
 
-// The distance at which a box of the given half-sizes (width and height, in world units) fits in the view.
-function framingDistance(halfWidth, halfHeight) {
-  const tanV = Math.tan(THREE.MathUtils.degToRad(FOV) / 2);
-  const tanH = tanV * camera.aspect;
-  return Math.max(halfWidth / tanH, halfHeight / tanV) * 1.2;
-}
-
 // Distance that fits every corner of the ground in the current orbit direction, including perspective depth.
 function extentDistance({ minX, maxX, minZ, maxZ }) {
   const tanV = Math.tan(THREE.MathUtils.degToRad(FOV) / 2);
@@ -77,20 +65,12 @@ function extentDistance({ minX, maxX, minZ, maxZ }) {
   })) * 1.15;
 }
 
-// Frame the selected view. The legacy Object view frames content and leaves its ground edges out of view;
-// the layers include the ground edges because they bound the visible Voronoi polygons.
-function frameWorld(bounds, records = null) {
+// Include the ground edges because they bound the visible Voronoi polygons.
+function frameWorld(bounds) {
   const centre = new THREE.Vector3((bounds.minX + bounds.maxX) / 2, 0, (bounds.minZ + bounds.maxZ) / 2);
   const radius = Math.max(bounds.maxX - bounds.minX, bounds.maxZ - bounds.minZ) / 2;
-  if (records) {
-    const halfWidth = Math.max(PAD, (bounds.maxX - bounds.minX) / 2 - GROUND_MARGIN) + PAD;
-    const tallest = records.reduce((h, r) => Math.max(h, r.height), 0);
-    target.set(centre.x, EYE_HEIGHT, centre.z);
-    dist = framingDistance(halfWidth, tallest / 2 + PAD);
-  } else {
-    target.copy(centre);
-    dist = extentDistance(bounds);
-  }
+  target.copy(centre);
+  dist = extentDistance(bounds);
   minDist = dist / 4;
   maxDist = dist * 3;
   // The lens reads the camera's depth range when it is made, so it is set first.
@@ -122,13 +102,23 @@ function describeProblems(warnings, records) {
   return lines;
 }
 
-// Frees the geometry and materials of a built world. Textures belong to the rig and are kept.
-function disposeWorld(group) {
+// Printed faces own textures; the sheets and their normal maps belong to the rig.
+function disposeWorld(group, paper) {
+  const sharedTextures = new Set([paper.map, paper.normalMap]);
+  const geometries = new Set(), materials = new Set(), textures = new Set();
   group.traverse((node) => {
-    node.geometry?.dispose();
-    if (Array.isArray(node.material)) node.material.forEach((m) => m.dispose());
-    else node.material?.dispose();
+    if (node.geometry) geometries.add(node.geometry);
+    if (Array.isArray(node.material)) node.material.forEach((material) => materials.add(material));
+    else if (node.material) materials.add(node.material);
   });
+  for (const material of materials) {
+    for (const value of Object.values(material)) {
+      if (value?.isTexture && !sharedTextures.has(value)) textures.add(value);
+    }
+    material.dispose();
+  }
+  for (const texture of textures) texture.dispose();
+  for (const geometry of geometries) geometry.dispose();
 }
 
 // A switch at the foot of the panel. names are the method names; labels maps them to the text shown.
@@ -160,21 +150,13 @@ async function main() {
     current = { method, placement, view };
     if (world) {
       scene.remove(world);
-      disposeWorld(world);
+      disposeWorld(world, rig.paper);
       world = null;
     }
 
     paperView = false;
     let records = [], placed = 0;
-    if (summaries.length && view === OBJECT_VIEW) {
-      paperView = true;
-      const layout = describeWorld(summaries, mapping, method, placement);
-      records = layout.records;
-      placed = records.filter((r) => r.position).length;
-      const { centre, radius } = frameWorld(groundBounds(records, layout.regions), records);
-      rig.frame(centre, radius);
-      world = buildWorld(layout, rig);
-    } else if (summaries.length) {
+    if (summaries.length) {
       const results = buildLayers(view, summaries, mapping, method, placement);
       const visible = visibleLayers(view);
       paperView = usesPaperRig(visible);
@@ -195,7 +177,7 @@ async function main() {
   }
 
   show();
-  addSwitch('Layers', VIEW_NAMES, VIEW_LABELS, DEFAULT_LAYER_CHOICE, (view) => show({ view }));
+  addSwitch('Layers', LAYER_NAMES, LAYER_LABELS, DEFAULT_LAYER_CHOICE, (view) => show({ view }));
   addSwitch('Region arrangement', METHOD_NAMES, METHOD_LABELS, DEFAULT_METHOD, (method) => show({ method }));
   addSwitch('Object placement', PLACEMENT_NAMES, PLACEMENT_LABELS, DEFAULT_PLACEMENT, (placement) => show({ placement }));
 

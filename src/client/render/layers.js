@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { POINT_RADII } from '../layers/base.js';
+import { buildObject } from '../object/forms.js';
+import { buildGround } from '../world.js';
 
 function marker({ x, z }, y, radius, colour) {
   const mesh = new THREE.Mesh(
@@ -49,8 +51,24 @@ function drawBoundaries({ outlines }) {
   return group;
 }
 
+function drawObjects(records, { paper }, { results }) {
+  const group = new THREE.Group();
+  group.add(buildGround(results.base.bounds, paper));
+  for (const { id, type, style, height, shade, x, z } of records) {
+    if (x === null) continue;
+    const object = buildObject(type, style, id, height, shade, { paper });
+    object.position.set(x, 0, z);
+    group.add(object);
+  }
+  return group;
+}
+
 // Explanatory layers don't need the paper lens; textured drawers can opt in to it.
-const DRAWERS = { base: { draw: drawBase }, boundaries: { draw: drawBoundaries } };
+const DRAWERS = {
+  base: { draw: drawBase },
+  boundaries: { draw: drawBoundaries },
+  objects: { draw: drawObjects, paper: true },
+};
 
 export function usesPaperRig(visible) {
   return visible.some((id) => DRAWERS[id]?.paper);

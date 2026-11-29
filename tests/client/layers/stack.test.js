@@ -12,8 +12,10 @@ describe('the layer switcher', () => {
     expect(LAYER_CHOICES).toEqual([
       { value: 'up-to:base', label: 'Up to base' },
       { value: 'up-to:boundaries', label: 'Up to boundaries' },
+      { value: 'up-to:objects', label: 'Up to objects' },
       { value: 'only:base', label: 'Only base' },
       { value: 'only:boundaries', label: 'Only boundaries' },
+      { value: 'only:objects', label: 'Only objects' },
     ]);
     expect(visibleLayers(DEFAULT_LAYER_CHOICE)).toEqual(['base']);
     expect(visibleLayers('only:base')).toEqual(['base']);
@@ -22,6 +24,8 @@ describe('the layer switcher', () => {
   it('distinguishes cumulative and isolated views within the registered stack', () => {
     expect(visibleLayers('up-to:boundaries')).toEqual(['base', 'boundaries']);
     expect(visibleLayers('only:boundaries')).toEqual(['boundaries']);
+    expect(visibleLayers('up-to:objects')).toEqual(['base', 'boundaries', 'objects']);
+    expect(visibleLayers('only:objects')).toEqual(['objects']);
   });
 
   it('rejects an unknown mode or layer explicitly', () => {
@@ -42,5 +46,14 @@ describe('buildLayers', () => {
     const expected = { base, boundaries: buildBoundaries(base) };
     expect(buildLayers('only:boundaries', ...args)).toEqual(expected);
     expect(buildLayers('up-to:boundaries', ...args)).toEqual(expected);
+  });
+
+  it('builds the Objects after both prerequisite layers, even in isolation', () => {
+    const args = [summaries, mapping, 'hash-slots', 'line'];
+    const lower = buildLayers('up-to:boundaries', ...args);
+    const only = buildLayers('only:objects', ...args);
+    const [{ id, x, z }] = lower.base.points;
+    expect(only).toMatchObject({ ...lower, objects: [{ id, x, z, type: 'tree' }] });
+    expect(buildLayers('up-to:objects', ...args)).toEqual(only);
   });
 });
