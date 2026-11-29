@@ -1,8 +1,8 @@
 // Pure placement. Radii enclose the drawn details in the x/z plane; car half-width separately
 // limits which strokes can carry a car aligned with the road. All lengths are world units.
-const GRASS = { radius: 0.36, area: 34, max: 220, spacing: 2.2 };
-const FLOWER = { radius: 0.38, area: 110, max: 64, spacing: 2.5 };
-const PERSON = { radius: 0.23, halfWidth: 0.17, area: 290, max: 22, spacing: 2.8,
+const GRASS = { radius: 0.36, area: 14, max: 400, spacing: 2.2 };
+const FLOWER = { radius: 0.38, area: 45, max: 120, spacing: 2.5 };
+const PERSON = { radius: 0.23, halfWidth: 0.17, area: 110, max: 60, spacing: 2.8,
   minTravel: 1.15, maxTravel: 4.0, speed: 0.60 };
 const CAR = { radius: 0.53, halfWidth: 0.25, minTravel: 1.55, maxTravel: 6.5, speed: 1.30 };
 const PAD = 0.06;
@@ -145,7 +145,7 @@ function roadDetails(details, roads, bounds, footprints, random) {
   const occupied = [];
   const roadLength = roads.reduce((sum, { length }) => sum + length, 0);
   for (const [kind, config, lanes, spacing, max] of [
-    ['car', CAR, [0], 24, 14], ['person', PERSON, [-1, 1], 16, 20],
+    ['car', CAR, [0], 14, 30], ['person', PERSON, [-1, 1], 10, 50],
   ]) {
     const routes = roadRoutes(roads, bounds, footprints, config, lanes);
     const target = Math.min(max, Math.ceil(roadLength / spacing));
@@ -165,10 +165,16 @@ function roadDetails(details, roads, bounds, footprints, random) {
   }
 }
 
-export function buildDetails({ roads }, { base: { bounds, points }, boundaries: { outlines } }, random = Math.random) {
-  const footprints = points.filter(({ x }) => x !== null).map(({ x, z, footprint: { w, d } }) => ({
-    minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2,
-  }));
+// The axis-aligned box that holds a footprint turned by `turn`: conservative, so details keep clear of it.
+function boxOf({ x, z, footprint: { w, d } }, turn) {
+  const c = Math.abs(Math.cos(turn)), s = Math.abs(Math.sin(turn));
+  const ex = (c * w + s * d) / 2, ez = (s * w + c * d) / 2;
+  return { minX: x - ex, maxX: x + ex, minZ: z - ez, maxZ: z + ez };
+}
+
+export function buildDetails({ roads }, { base: { bounds, points }, boundaries: { outlines }, objects = [] }, random = Math.random) {
+  const turns = new Map(objects.map(({ id, turn }) => [id, turn ?? 0]));
+  const footprints = points.filter(({ x }) => x !== null).map((point) => boxOf(point, turns.get(point.id) ?? 0));
   const strokes = roads.flatMap(({ edge: { path }, width }) => path.slice(1).map((point, i) => ({
     ...segment(path[i], point), halfWidth: width / 2,
   })));
