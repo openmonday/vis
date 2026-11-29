@@ -1,12 +1,13 @@
 // The world page: reads the session summaries and the mapping file, draws one Object per session on a printed
 // ground, and lists what could not be used. Read-only. It calls no AI model.
-// The panel has a switch for the theme region arrangement method (layout/arrange.js). Switching rebuilds the world
-// from the same summaries.
+// The panel has two switches: the theme region arrangement method (layout/arrange.js) and the Object placement
+// method inside the regions (layout/object-placement.js). Switching rebuilds the world from the same summaries.
 import * as THREE from 'three';
 import { readWorldData } from './data/summaries.js';
-import { buildWorld, describeWorld, groundBounds } from './world.js';
+import { buildWorld, describeWorld, GROUND_MARGIN, groundBounds } from './world.js';
 import { makeRig } from './scene/rig.js';
 import { DEFAULT_METHOD, METHOD_NAMES } from './layout/arrange.js';
+import { DEFAULT_PLACEMENT, PLACEMENT_NAMES } from './layout/object-placement.js';
 
 const $ = (id) => document.getElementById(id);
 const FOV = 26;      // degrees, vertical; as in the preview
@@ -19,6 +20,14 @@ const METHOD_LABELS = {
   force: 'force-directed',
   'hash-slots': 'hashed slots',
   sampling: 'rejection sampling',
+};
+
+// The names shown in the Object placement switch.
+const PLACEMENT_LABELS = {
+  line: 'line (current default)',
+  'lot-grid': 'lot grid',
+  'object-force': 'force-directed',
+  rejection: 'rejection sampling',
 };
 
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
@@ -52,14 +61,13 @@ function framingDistance(halfWidth, halfHeight) {
 
 // Frames the records: sets the orbit target and distance and the camera's depth range. Returns the centre and the
 // radius of the world, for the rig's lights and shadow.
-function frameWorld(records) {
-  // The ground reaches past the Objects by its margin. The camera frames the Objects themselves, so the ground's
-  // edges fall outside the first view.
-  const bounds = groundBounds(records);
+function frameWorld({ regions, records }) {
+  // The ground reaches past the Objects and the region circles by its margin. The camera frames the content
+  // itself, so the ground's edges fall outside the first view.
+  const bounds = groundBounds(records, regions);
   const centre = new THREE.Vector3((bounds.minX + bounds.maxX) / 2, 0, (bounds.minZ + bounds.maxZ) / 2);
   const radius = Math.max(bounds.maxX - bounds.minX, bounds.maxZ - bounds.minZ) / 2;
-  const xs = records.map((r) => r.position.x);
-  const halfWidth = xs.length ? (Math.max(...xs) - Math.min(...xs)) / 2 + PAD : PAD;
+  const halfWidth = Math.max(PAD, (bounds.maxX - bounds.minX) / 2 - GROUND_MARGIN) + PAD;
   const tallest = records.reduce((h, r) => Math.max(h, r.height), 0);
   target.set(centre.x, EYE_HEIGHT, centre.z);
   dist = framingDistance(halfWidth, tallest / 2 + PAD);
@@ -84,12 +92,13 @@ function listInto(el, items) {
 // Problems are shown as one line per cause, with the number of sessions it affects.
 function describeProblems(warnings, records) {
   const lines = warnings.map((w) => `${w.source}: ${w.problem}`);
-  const byError = new Map();
+  const byCause = new Map();
   for (const r of records) {
-    if (!r.error) continue;
-    byError.set(r.error, (byError.get(r.error) ?? 0) + 1);
+    for (const cause of [r.error, r.problem]) {
+      if (cause) byCause.set(cause, (byCause.get(cause) ?? 0) + 1);
+    }
   }
-  for (const [error, count] of byError) lines.push(`${count} session${count === 1 ? '' : 's'}: ${error}`);
+  for (const [cause, count] of byCause) lines.push(`${count} session${count === 1 ? '' : 's'}: ${cause}`);
   return lines;
 }
 
@@ -102,15 +111,15 @@ function disposeWorld(group) {
   });
 }
 
-// The method switch sits at the foot of the panel. The names are the methods in arrange.js.
-function addMethodSwitch(initial, onChange) {
+// A switch at the foot of the panel. names are the method names; labels maps them to the text shown.
+function addSwitch(text, names, labels, initial, onChange) {
   const label = document.createElement('label');
-  label.textContent = 'Region arrangement ';
+  label.textContent = `${text} `;
   const select = document.createElement('select');
-  for (const name of METHOD_NAMES) {
+  for (const name of names) {
     const option = document.createElement('option');
     option.value = name;
-    option.textContent = METHOD_LABELS[name] ?? name;
+    option.textContent = labels[name] ?? name;
     select.append(option);
   }
   select.value = initial;
@@ -124,26 +133,32 @@ async function main() {
   const rig = makeRig(renderer, scene, camera);
   let world = null;
 
-  // Builds the world for one arrangement method, replacing the one on the page.
-  function show(method) {
-    const records = describeWorld(summaries, mapping, method);
-    const { centre, radius } = frameWorld(records);
+  // Builds the world for one pair of methods, replacing the one on the page.
+  let current = { method: DEFAULT_METHOD, placement: DEFAULT_PLACEMENT };
+  function show({ method = current.method, placement = current.placement } = {}) {
+    current = { method, placement };
+    const layout = describeWorld(summaries, mapping, method, placement);
+    const { records } = layout;
+    const { centre, radius } = frameWorld(layout);
     rig.frame(centre, radius);
     if (world) {
       scene.remove(world);
       disposeWorld(world);
     }
-    world = buildWorld(records, rig);
+    world = buildWorld(layout, rig);
     scene.add(world);
 
+    const placed = records.filter((r) => r.position).length;
+    const unplaced = records.length - placed;
     $('status').textContent = records.length === 0
       ? 'No sessions yet: the summaries folder is empty.'
-      : `${records.length} session${records.length === 1 ? '' : 's'}`;
+      : `${records.length} session${records.length === 1 ? '' : 's'}${unplaced ? `, ${unplaced} not placed` : ''}`;
     listInto($('problems'), describeProblems(warnings, records));
   }
 
-  show(DEFAULT_METHOD);
-  addMethodSwitch(DEFAULT_METHOD, show);
+  show();
+  addSwitch('Region arrangement', METHOD_NAMES, METHOD_LABELS, DEFAULT_METHOD, (method) => show({ method }));
+  addSwitch('Object placement', PLACEMENT_NAMES, PLACEMENT_LABELS, DEFAULT_PLACEMENT, (placement) => show({ placement }));
 
   addEventListener('resize', () => {
     camera.aspect = innerWidth / innerHeight;
