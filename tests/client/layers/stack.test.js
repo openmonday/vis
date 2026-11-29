@@ -7,20 +7,23 @@ const summaries = [{ id: 'session', theme: 'Writing', date: '2026-01-05', impact
 const mapping = { types: ['tree'], themes: { Writing: 'tree' } };
 
 describe('the layer switcher', () => {
-  it('defaults to up to base and offers a choice for both modes', () => {
-    expect(DEFAULT_LAYER_CHOICE).toBe('up-to:base');
+  it('defaults to up to details and offers a choice for both modes', () => {
+    expect(DEFAULT_LAYER_CHOICE).toBe('up-to:details');
     expect(LAYER_CHOICES).toEqual([
       { value: 'up-to:base', label: 'Up to base' },
       { value: 'up-to:boundaries', label: 'Up to boundaries' },
       { value: 'up-to:objects', label: 'Up to objects' },
       { value: 'up-to:ground', label: 'Up to ground' },
+      { value: 'up-to:details', label: 'Up to details' },
       { value: 'only:base', label: 'Only base' },
       { value: 'only:boundaries', label: 'Only boundaries' },
       { value: 'only:objects', label: 'Only objects' },
       { value: 'only:ground', label: 'Only ground' },
+      { value: 'only:details', label: 'Only details' },
     ]);
-    expect(visibleLayers(DEFAULT_LAYER_CHOICE)).toEqual(['base']);
+    expect(visibleLayers(DEFAULT_LAYER_CHOICE)).toEqual(['base', 'boundaries', 'objects', 'ground', 'details']);
     expect(visibleLayers('only:base')).toEqual(['base']);
+    expect(visibleLayers('only:details')).toEqual(['details']);
   });
 
   it('distinguishes cumulative and isolated views within the registered stack', () => {
@@ -74,5 +77,12 @@ describe('buildLayers', () => {
     expect(ground.roads[0]).toMatchObject({ type: 'brick' });
     expect(ground.roads[0].edge).toBe(prerequisites.boundaries.edges[0]);
     expect(buildLayers('up-to:ground', ...args)).toEqual({ ...lower, ground });
+  });
+
+  it.each(['only:details', 'up-to:details'])('builds details without changing prerequisites for %s', (choice) => {
+    const args = [summaries, mapping, 'sampling', 'line'];
+    const { details, ...prerequisites } = buildLayers(choice, ...args);
+    expect(prerequisites).toEqual(buildLayers('up-to:ground', ...args));
+    expect(new Set(details.map(({ kind }) => kind))).toEqual(new Set(['grass', 'flower', 'person']));
   });
 });

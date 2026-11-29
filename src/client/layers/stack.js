@@ -1,5 +1,6 @@
 import { buildBase } from './base.js';
 import { buildBoundaries } from './boundaries.js';
+import { buildDetails } from './details.js';
 import { buildGround } from './ground.js';
 import { buildObjects } from './objects.js';
 
@@ -16,11 +17,12 @@ const LAYERS = [
   { id: 'boundaries', build: buildBoundaries },
   { id: 'objects', build: buildObjects },
   { id: 'ground', build: groundFromObjects },
+  { id: 'details', build: (ground, results) => buildDetails(ground, results) },
 ];
 const ORDER = LAYERS.map(({ id }) => id);
 const MODES = { 'up-to': 'Up to', only: 'Only' };
 
-export const DEFAULT_LAYER_CHOICE = 'up-to:base';
+export const DEFAULT_LAYER_CHOICE = `up-to:${ORDER.at(-1)}`;
 export const LAYER_CHOICES = Object.entries(MODES).flatMap(([mode, text]) => ORDER.map((id) => ({
   value: `${mode}:${id}`, label: `${text} ${id}`,
 })));

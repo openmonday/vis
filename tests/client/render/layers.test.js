@@ -18,6 +18,13 @@ const results = {
   boundaries: { outlines: [outline] },
   objects: [],
   ground: { regionColours: new Map([['Writing', '#dad9b7']]), roads: [] },
+  details: [
+    { kind: 'grass', surface: 'ground', x: 1, z: 1, heading: 0 },
+    { kind: 'grass', surface: 'ground', x: 2, z: 2, heading: 0 },
+    { kind: 'flower', surface: 'ground', x: 1, z: 2, heading: 0 },
+    { kind: 'person', surface: 'road', x: 2, z: 3, heading: 0,
+      path: { from: { x: 2, z: 2 }, to: { x: 2, z: 4 }, speed: 1, phase: 0.5 } },
+  ],
 };
 
 describe('layer render dispatch', () => {
@@ -47,7 +54,9 @@ describe('layer render dispatch', () => {
   it.each([
     ['objects'],
     ['ground'],
+    ['details'],
     ['base', 'boundaries', 'objects', 'ground'],
+    ['base', 'boundaries', 'objects', 'ground', 'details'],
   ].map((visible) => ({ visible })))('prints one bottom card for $visible', ({ visible }) => {
     const paper = { fixture: 'rig paper' };
     vi.mocked(makeCard).mockClear();
@@ -64,6 +73,16 @@ describe('layer render dispatch', () => {
     paint(painter);
     expect(painter.fill).toHaveBeenCalledOnce();
     expect(painter.draw).toHaveBeenCalledTimes(visible.includes('ground') ? 1 : 0);
+  });
+
+  it('batches details by kind on the isolated card and registers animation separately', () => {
+    const registerAnimation = vi.fn();
+    const group = drawLayer('details', results.details, { paper: {} }, {
+      results, visible: ['details'], registerAnimation,
+    });
+    expect(group.children.slice(1).map(({ name, count, isInstancedMesh }) => [name, count, isInstancedMesh]))
+      .toEqual([['details:grass', 2, true], ['details:flower', 1, true], ['details:person', 1, true]]);
+    expect(registerAnimation).toHaveBeenCalledExactlyOnceWith(expect.any(Function));
   });
 
   it('replaces guides only while Ground is visible', () => {
