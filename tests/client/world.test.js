@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { describeWorld, GROUND_MARGIN, groundBounds } from '../../src/client/world.js';
+import { METHOD_NAMES } from '../../src/client/layout/arrange.js';
 import { heightFor } from '../../src/client/object/details.js';
 import { themeStyle } from '../../src/client/object/style.js';
 
@@ -100,5 +101,36 @@ describe('groundBounds', () => {
     expect(groundBounds([])).toEqual({
       minX: -GROUND_MARGIN, maxX: GROUND_MARGIN, minZ: -GROUND_MARGIN, maxZ: GROUND_MARGIN,
     });
+  });
+});
+
+describe('describeWorld arrangement method', () => {
+  const positionsOf = (records) => records.map((r) => [r.id, r.position]).sort(([a], [b]) => (a < b ? -1 : 1));
+
+  it('uses the line arrangement when no method is given', () => {
+    expect(positionsOf(describeWorld(summaries, mapping))).toEqual(positionsOf(describeWorld(summaries, mapping, 'line')));
+  });
+
+  it('gives every session a position under every method', () => {
+    for (const method of METHOD_NAMES) {
+      const records = describeWorld(summaries, mapping, method);
+      expect(records.length, method).toBe(summaries.length);
+      for (const r of records) expect(Number.isFinite(r.position.x) && Number.isFinite(r.position.z), method).toBe(true);
+    }
+  });
+
+  it('changes only the positions when the method changes, not the type, height or style', () => {
+    const line = describeWorld(summaries, mapping, 'line');
+    for (const method of ['force', 'hash-slots', 'sampling']) {
+      const other = describeWorld(summaries, mapping, method);
+      for (let i = 0; i < line.length; i++) {
+        const a = line.find((r) => r.id === other[i].id);
+        expect({ ...other[i], position: null }).toEqual({ ...a, position: null });
+      }
+    }
+  });
+
+  it('rejects an unknown method', () => {
+    expect(() => describeWorld(summaries, mapping, 'circle')).toThrow(/unknown arrangement method/);
   });
 });
