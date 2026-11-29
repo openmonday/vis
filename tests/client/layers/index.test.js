@@ -67,7 +67,7 @@ describe('buildLayers', () => {
   it('joins Object types to the corresponding themes in both Ground views without changing lower layers', () => {
     const args = [[...summaries, { ...summaries[0], id: 'studio', theme: 'Studio' }], {
       types: ['tree', 'building'], themes: { Writing: 'tree', Studio: 'building' },
-    }, 'force', 'circle'];
+    }, 'plan', 'circle'];
     const lower = buildLayers('up-to:objects', ...args);
     const { ground, ...prerequisites } = buildLayers('only:ground', ...args);
 
@@ -83,7 +83,7 @@ describe('buildLayers', () => {
     // Two themes give a road between them, and the road carries the cars and people.
     const args = [[...summaries, { ...summaries[0], id: 'studio', theme: 'Studio' }], {
       types: ['tree', 'building'], themes: { Writing: 'tree', Studio: 'building' },
-    }, 'force', 'circle'];
+    }, 'plan', 'circle'];
     const { details, ...prerequisites } = buildLayers(choice, ...args);
     expect(prerequisites).toEqual(buildLayers('up-to:ground', ...args));
     expect(details.length).toBeGreaterThan(0);

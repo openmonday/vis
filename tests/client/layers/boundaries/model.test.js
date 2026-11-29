@@ -1,112 +1,63 @@
 import { describe, expect, it } from 'vitest';
 import { buildBoundaries } from '../../../../src/client/layers/boundaries/model.js';
 
-const point = (x, z) => ({ x, z });
-const polygon = (...pairs) => pairs.map(([x, z]) => point(x, z));
-const session = (theme, x, z, id = theme) => ({ id, theme, x, z });
-const bounds = { minX: 0, maxX: 30, minZ: 0, maxZ: 20 };
-const makeBase = (points) => ({
-  points,
-  bounds,
-  centroids: ['A', 'B', 'C'].map((label, i) => ({ label, ...point(5 + i * 10, 10) })),
-  cells: ['A', 'B', 'C'].map((label, i) => ({
-    label, polygon: polygon([i * 10, 0], [(i + 1) * 10, 0], [(i + 1) * 10, 20], [i * 10, 20]),
-  })),
-});
+// The boundaries layer draws one lot per block the base layer plans, and one street in each corridor between two
+// blocks that face each other. Blocks are rectangles on the ground plane.
+const block = (label, minX, maxX, minZ, maxZ) => ({ label, minX, maxX, minZ, maxZ });
+const bounds = { minX: -20, maxX: 20, minZ: -20, maxZ: 20 };
+const plate = (blocks, points = []) => ({ points, blocks, bounds });
 
 function contains(loop, { x, z }) {
   let inside = false;
   for (let i = 0, j = loop.length - 1; i < loop.length; j = i++) {
     const a = loop[i], b = loop[j];
-    if ((a.z > z) !== (b.z > z) && x < a.x + (b.x - a.x) * (z - a.z) / (b.z - a.z)) {
-      inside = !inside;
-    }
+    if ((a.z > z) !== (b.z > z) && x < a.x + (b.x - a.x) * (z - a.z) / (b.z - a.z)) inside = !inside;
   }
   return inside;
 }
 
-function area(loop) {
-  return loop.reduce((sum, a, i) => {
-    const b = loop[(i + 1) % loop.length];
-    return sum + a.x * b.z - a.z * b.x;
-  }, 0) / 2;
-}
-
-function follows(loop, path) {
-  return loop.some((_, i) => path.every((p, j) => p === loop[(i + j) % loop.length]));
-}
-
-function expectPartition(result, points, neighbors = [['A', 'B'], ['B', 'C']]) {
-  expect(result.edges.map(({ labels }) => labels)).toEqual(neighbors);
-  const loops = new Map(result.outlines.map(({ label, polygon }) => [label, polygon]));
-  expect([...loops.values()].reduce((sum, loop) => {
-    expect(loop[0]).not.toEqual(loop.at(-1));
-    expect(area(loop)).toBeGreaterThan(0);
-    return sum + area(loop);
-  }, 0)).toBeCloseTo(600, 9);
-  for (const p of points.filter(({ x }) => x !== null)) {
-    expect([...loops].filter(([, loop]) => contains(loop, p)).map(([label]) => label), p.id).toEqual([p.theme]);
-  }
-  for (const { labels: [a, b], path } of result.edges) {
-    expect(follows(loops.get(a), path)).toBe(true);
-    expect(follows(loops.get(b), path.toReversed())).toBe(true);
-  }
-}
-
 describe('buildBoundaries', () => {
-  it('builds irregular shared paths and keeps a one-session region around its point', () => {
-    const base = makeBase([session('A', 5, 10), session('B', 15, 10), session('C', 25, 10)]);
-    const result = buildBoundaries(base);
-    expectPartition(result, base.points);
-    for (const { path } of result.edges) {
-      expect(path.length).toBeGreaterThan(2);
-      expect(path.some(({ x }) => x !== path[0].x)).toBe(true);
+  it('returns nothing for a plate with no blocks', () => {
+    expect(buildBoundaries(plate([]))).toEqual({ outlines: [], edges: [] });
+  });
+
+  it('draws one closed lot per block that covers the block', () => {
+    const blocks = [block('A', -1, 1, -1, 1), block('B', 5, 7, -1, 1)];
+    const { outlines } = buildBoundaries(plate(blocks));
+    expect(outlines.map(({ label }) => label)).toEqual(['A', 'B']);
+    for (const { label, polygon } of outlines) {
+      const b = blocks.find((item) => item.label === label);
+      expect(polygon.length).toBeGreaterThan(4);
+      expect(contains(polygon, { x: (b.minX + b.maxX) / 2, z: (b.minZ + b.maxZ) / 2 })).toBe(true);
+      expect(contains(polygon, { x: b.maxX + 0.2, z: (b.minZ + b.maxZ) / 2 })).toBe(true);
     }
   });
 
-  it('contains outliers across several cells without introducing neighbors or moving points', () => {
-    const base = makeBase([
-      session('A', 5, 10), session('B', 15, 10), session('C', 25, 10),
-      session('A', 28, 10, 'far-east'), session('C', 2, 10, 'far-west'),
-      session('B', 10, 5, 'on-the-seam'), session('C', null, null, 'unplaced'),
-    ]);
-    const snapshot = structuredClone(base);
-    const result = buildBoundaries(base);
-    expectPartition(result, base.points);
-    expect(base).toEqual(snapshot);
-    expect(buildBoundaries(base)).toEqual(result);
+  it('puts a street in the corridor between two facing blocks, labelled with both themes', () => {
+    // Gap 2.2 between the blocks: inside the street range.
+    const { edges } = buildBoundaries(plate([block('B', 2.2, 6, -2, 2), block('A', -2, 0, -2, 2)]));
+    expect(edges).toHaveLength(1);
+    expect(edges[0].labels).toEqual(['A', 'B']);
+    for (const { x } of edges[0].path) expect(x).toBeCloseTo(1.1, 6);
   });
 
-  it('is deterministic and responds to a placement change with the same base cells', () => {
-    const base = makeBase([session('A', 5, 10), session('B', 15, 10), session('C', 25, 10)]);
-    const result = buildBoundaries(base);
-    expect(buildBoundaries(makeBase(base.points.toReversed()))).toEqual(result);
-    const moved = makeBase([session('A', 12, 10), ...base.points.slice(1)]);
-    expect(buildBoundaries(moved).outlines).not.toEqual(result.outlines);
-    expectPartition(buildBoundaries(moved), moved.points);
+  it('draws no street for a gap that is too narrow (a party wall) or too wide (open ground)', () => {
+    expect(buildBoundaries(plate([block('A', -2, 0, -2, 2), block('B', 0.3, 4, -2, 2)])).edges).toEqual([]);
+    expect(buildBoundaries(plate([block('A', -2, 0, -2, 2), block('B', 8, 12, -2, 2)])).edges).toEqual([]);
   });
 
-  it('joins a subdivided shared edge into one path, including slightly different base vertices', () => {
-    const base = makeBase([session('A', 5, 10), session('B', 15, 10), session('C', 25, 10)]);
-    base.cells[0].polygon.splice(2, 0, point(10, 7));
-    base.cells[1].polygon = polygon([10 + 1e-12, 0], [20, 0], [20, 20], [10 + 1e-12, 20]);
-    expectPartition(buildBoundaries(base), base.points);
+  it('is deterministic for the same blocks', () => {
+    const blocks = [block('A', -2, 0, -2, 2), block('B', 2.2, 6, -2, 2), block('C', -2, 6, 4.2, 8)];
+    expect(buildBoundaries(plate(blocks))).toEqual(buildBoundaries(plate(blocks)));
   });
 
-  it('reports coincident different-theme sessions and assigns a single owner', () => {
-    const base = makeBase([session('A', 15, 10), session('B', 15, 10), session('C', 25, 10)]);
-    const result = buildBoundaries(base);
-    expect(result.conflicts).toEqual([{ x: 15, z: 10, owner: 'B', themes: ['A', 'B'], ids: ['A', 'B'] }]);
-    expectPartition(result, base.points.slice(1));
-  });
-
-  it('keeps the frame closed for a single theme and has no seams in an empty world', () => {
-    const frame = polygon([0, 0], [30, 0], [30, 20], [0, 20]);
-    const base = makeBase([session('A', 5, 10)]);
-    base.cells = [{ label: 'A', polygon: frame }];
-    base.centroids = base.centroids.slice(0, 1);
-    expect(buildBoundaries(base)).toEqual({ outlines: [{ label: 'A', polygon: frame }], edges: [], conflicts: [] });
-    expect(buildBoundaries({ points: [], centroids: [], cells: [], bounds: null }))
-      .toEqual({ outlines: [], edges: [], conflicts: [] });
+  it('never moves a session out of its own lot', () => {
+    const blocks = [block('A', -2, 0, -2, 2), block('B', 2.2, 6, -2, 2)];
+    const points = [{ id: 'a', theme: 'A', x: -1, z: 0 }, { id: 'b', theme: 'B', x: 4, z: 0 }];
+    const { outlines } = buildBoundaries(plate(blocks, points));
+    for (const p of points) {
+      const owners = outlines.filter(({ polygon }) => contains(polygon, p)).map(({ label }) => label);
+      expect(owners).toEqual([p.theme]);
+    }
   });
 });
