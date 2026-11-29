@@ -91,7 +91,7 @@ export function buildBase(summaries, mapping, layoutName = DEFAULT_LAYOUT, conta
   // The layout keeps each footprint's rectangle apart, so the plate packs the way a block of buildings does. A turn is
   // the objects layer's to give: a building faces its street, which is known only after the boundaries are drawn.
   const nodes = ordered.map(({ id, theme }) => ({ id, theme, ...footprints.get(id), turn: 0 }));
-  const positions = layout(layoutName, nodes);
+  const { positions, blocks: planned } = layout(layoutName, nodes);
   // The region shapes still hold a circle, because a region must cover its Objects whatever way they are turned.
   const spacing = new Map(ordered.map(({ id }) => [id, radiusOf(footprints.get(id))]));
 
@@ -118,6 +118,21 @@ export function buildBase(summaries, mapping, layoutName = DEFAULT_LAYOUT, conta
       return { id, theme, date, x, z, colour, tier: impact, type, error, footprint: footprints.get(id) };
     });
   });
+  // One rectangle per theme: the block the layout planned, or else the extent of the theme's footprints. The plan
+  // leaves a street corridor between two blocks, so the rectangle is what the boundaries layer draws as the theme's
+  // lot and the gap beside it becomes a road.
+  const blocks = planned ?? labels.map((label) => {
+    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+    for (const { theme, x, z, footprint: { w, d } } of points) {
+      if (theme !== label) continue;
+      minX = Math.min(minX, x - w / 2);
+      maxX = Math.max(maxX, x + w / 2);
+      minZ = Math.min(minZ, z - d / 2);
+      maxZ = Math.max(maxZ, z + d / 2);
+    }
+    return { label, minX, maxX, minZ, maxZ };
+  });
+
   const bounds = groundBounds(points, centroids, containmentName);
-  return { points, centroids, cells: voronoiCells(centroids, bounds), bounds, containment: containmentName };
+  return { points, centroids, cells: voronoiCells(centroids, bounds), blocks, bounds, containment: containmentName };
 }

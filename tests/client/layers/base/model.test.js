@@ -82,9 +82,9 @@ describe('buildBase', () => {
     expect(box.containment).toBe('box');
   });
 
-  it('defaults to the force layout and the region circle', () => {
+  it('defaults to the block plan and the region circle', () => {
     const base = buildBase(summaries, mapping);
-    expect(base).toEqual(buildBase(summaries, mapping, 'force', 'circle'));
+    expect(base).toEqual(buildBase(summaries, mapping, 'plan', 'circle'));
     expect(base.points.every(({ x, z }) => Number.isFinite(x) && Number.isFinite(z))).toBe(true);
   });
 

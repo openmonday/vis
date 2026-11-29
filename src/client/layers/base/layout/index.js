@@ -2,22 +2,25 @@
 // second one can be added here without touching the layers.
 //
 // Input: nodes [{ id, theme, w, d, turn }], the Object's footprint (w by d) and its rotation on the ground. Output:
-// Map<id, { x, z }>, the position of every node. No node is dropped.
+// { positions: Map<id, { x, z }>, blocks }, the position of every node and, when the layout plans them, the block
+// rectangles the theme regions are drawn from. No node is dropped.
 //
 // Every layout gets the nodes in id order and is deterministic before it runs, so the input order never matters.
 //
-// Layouts: force (force-directed, the default), pack (theme discs packed together).
+// Layouts: plan (rectangular blocks in rows, the default), force (force-directed), pack (theme discs packed together).
 import { compareText } from '../../../world/text.js';
 import { forceLayout } from './force.js';
 import { packLayout } from './pack.js';
+import { planLayout } from './plan.js';
 
 const LAYOUTS = {
+  plan: planLayout,
   force: forceLayout,
   pack: packLayout,
 };
 
 export const LAYOUT_NAMES = Object.keys(LAYOUTS);
-export const DEFAULT_LAYOUT = 'pack';
+export const DEFAULT_LAYOUT = 'plan';
 
 // Checks the nodes, which is a programmer error if it fails. Returns the nodes in id order.
 function ordered(nodes) {
@@ -37,5 +40,6 @@ export function layout(name, nodes) {
   if (!Object.hasOwn(LAYOUTS, name)) {
     throw new Error(`unknown layout "${name}"; use one of ${LAYOUT_NAMES.join(', ')}`);
   }
-  return LAYOUTS[name](ordered(nodes));
+  const result = LAYOUTS[name](ordered(nodes));
+  return result instanceof Map ? { positions: result, blocks: null } : result;
 }

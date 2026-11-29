@@ -60,13 +60,15 @@ describe('forceLayout', () => {
 });
 
 describe('the layout switch', () => {
-  it('lists the layouts, with force-directed as the default', () => {
-    expect(LAYOUT_NAMES).toEqual(['force', 'pack']);
-    expect(DEFAULT_LAYOUT).toBe('force');
+  it('lists the layouts, with the block plan as the default', () => {
+    expect(LAYOUT_NAMES).toEqual(['plan', 'force', 'pack']);
+    expect(DEFAULT_LAYOUT).toBe('plan');
   });
 
-  it('uses the force layout when no name is given and sorts the nodes first', () => {
-    expect([...layout('force', nodes)]).toEqual([...forceLayout(byId)]);
+  it('runs the named layout, and leaves the blocks to the plan', () => {
+    const { positions, blocks } = layout('force', nodes);
+    expect([...positions]).toEqual([...forceLayout(byId)]);
+    expect(blocks).toBe(null);
   });
 
   it('throws on an unknown layout name, and names the choices', () => {

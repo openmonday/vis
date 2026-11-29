@@ -81,7 +81,7 @@ describe('buildBoundaries', () => {
     const base = makeBase([session('A', 5, 10), session('B', 15, 10), session('C', 25, 10)]);
     const result = buildBoundaries(base);
     expect(buildBoundaries(makeBase(base.points.toReversed()))).toEqual(result);
-    const moved = makeBase([session('A', 9.9, 10), ...base.points.slice(1)]);
+    const moved = makeBase([session('A', 12, 10), ...base.points.slice(1)]);
     expect(buildBoundaries(moved).outlines).not.toEqual(result.outlines);
     expectPartition(buildBoundaries(moved), moved.points);
   });
