@@ -3,6 +3,7 @@
 import { shadeLightness } from '../../../../world/style.js';
 import { hslToHex } from '../../../../world/size.js';
 import { CERAMIC, DARK, INK, PALS, WOOD, mix } from '../../../../app/projection.js';
+import { SHEET_NAMES } from '../../../../app/sheets.js';
 
 // Wall treatments. A building picks one from its own seed, so neighbours of one theme still differ.
 // The kit's surface ramps (projection.js) supply the trim, frame and glass; only the wall hue is ours.
@@ -46,6 +47,7 @@ export function buildingPalette(style, t, seed) {
     trim: treatment.trim,
     frame: treatment.frame,
     roof,
+    roofTex: pick(SHEET_NAMES, seed >>> 23), // kawara, pantile, slate, plain tiles or copper, by the seed
     roofMat: { l: mix(roof, CERAMIC.l, 0.18), m: roof, d: mix(roof, INK, 0.3) },
     stone: mix(wall, CERAMIC.d, 0.5),
     door: mix(roof, WOOD.d, 0.3),

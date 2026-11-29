@@ -1,6 +1,7 @@
 // The ink painter. It takes the markup the layers produce, compiles it once per camera into canvas paths and
 // paints it depth-sorted. Ported from the pocket-city kit (PolyForm Noncommercial 1.0.0, April Zhu); see NOTICE.md.
 import { INK, P, PLANT_INK, camV, depthOf, lineOf, norm } from './projection.js';
+import { SHEET_PITCH, SHEET_SIZE, drawSheetTile } from './sheets.js';
 
 let ctx = null, canvas = null;
 let cacheKey = null;
@@ -32,6 +33,16 @@ export function compileInk(markup, inkK) {
     for (const attr of tag[2].matchAll(/([\w-]+)="([^"]*)"/g)) a[attr[1]] = attr[2];
     if (kind === 'clipPath') { clip = new Path2D(); clips.set(a.id, clip); continue; }
     if (kind === 'g') { ops.push({ kind: 'push', clip: clips.get((a['clip-path'] || '').slice(5, -1)), alpha: Number(a.opacity || 1) }); continue; }
+    if (kind === 'sheet') {
+      // A surface texture: the outline it fills, the matrix that lays it on the surface, and its extent in that frame.
+      ops.push({ kind: 'sheet', path: new Path2D(a.d || ''), name: a.name, matrix: a.matrix.split(' ').map(Number), bounds: a.bounds.split(' ').map(Number) });
+      continue;
+    }
+    if (kind === 'label') {
+      // Text on a surface. The text is URI-encoded so that quotes and angle brackets in a keyword survive the markup.
+      ops.push({ kind: 'label', text: decodeURIComponent(a.text), x: +a.x, y: +a.y, angle: +a.angle, size: +a.size, width: +a.width, fill: a.fill });
+      continue;
+    }
     let path;
     if (kind === 'path') path = new Path2D(a.d || '');
     else if (kind === 'ellipse' || kind === 'circle') {
@@ -65,6 +76,8 @@ export function paintOps(g, ops) {
       continue;
     }
     if (op.kind === 'pop') { g.restore(); opacity = g.globalAlpha; continue; }
+    if (op.kind === 'sheet') { paintSheet(g, op, opacity); continue; }
+    if (op.kind === 'label') { paintLabel(g, op, opacity); continue; }
     if (op.fill) { g.globalAlpha = opacity * op.alpha; g.fillStyle = op.fill; g.fill(op.path, op.rule); }
     if (op.stroke && op.width > 0) {
       g.globalAlpha = opacity * op.alpha * op.strokeAlpha;
@@ -74,6 +87,53 @@ export function paintOps(g, ops) {
     }
     g.globalAlpha = opacity;
   }
+}
+
+/* ---------- textures and text ---------- */
+const tiles = new Map();
+function tileOf(name) {
+  if (!tiles.has(name)) {
+    const canvasElement = document.createElement('canvas');
+    canvasElement.width = canvasElement.height = SHEET_SIZE;
+    drawSheetTile(canvasElement.getContext('2d'), name);
+    tiles.set(name, canvasElement);
+  }
+  return tiles.get(name);
+}
+
+// Lays a repeating tile on a surface: clipped to its outline, in the surface's own frame. The pattern repeats every
+// pitch ink units, whatever the tile's pixel size.
+function paintSheet(g, op, opacity) {
+  const tile = tileOf(op.name), pitch = SHEET_PITCH[op.name] ?? 4.6;
+  const [l, t, r, b] = op.bounds;
+  g.save();
+  g.globalAlpha = opacity;
+  g.clip(op.path, op.rule || 'nonzero');
+  g.transform(...op.matrix);
+  g.scale(pitch / tile.width, pitch / tile.height);
+  const scale = tile.width / pitch;
+  g.fillStyle = g.createPattern(tile, 'repeat');
+  g.fillRect(l * scale, t * scale, (r - l) * scale, (b - t) * scale);
+  g.restore();
+}
+
+// A short text on a surface, centred on its anchor, turned to the surface's direction. Shrinks to fit its width, and
+// is skipped when it would be smaller than four device pixels.
+function paintLabel(g, op, opacity) {
+  const device = Math.abs(g.getTransform().a) || 1;
+  if (op.size * device < 4) return;
+  g.save();
+  g.translate(op.x, op.y);
+  g.rotate(op.angle);
+  g.font = `${op.size}px Georgia, "Songti SC", "Noto Serif CJK SC", serif`;
+  const measured = g.measureText(op.text).width;
+  if (measured > op.width && measured > 0) g.font = `${op.size * op.width / measured}px Georgia, "Songti SC", "Noto Serif CJK SC", serif`;
+  g.fillStyle = op.fill;
+  g.globalAlpha = opacity;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText(op.text, 0, 0);
+  g.restore();
 }
 
 /* ---------- one paint ---------- */
