@@ -40,3 +40,34 @@ export function drawSheetTile(ink, name) {
     }
   }
 }
+
+// Lays a repeating tile on a surface: clipped to its outline (a Path2D in drawing units), in the surface's own frame
+// (matrix), over its extent in that frame (bounds). The pattern repeats every pitch ink units, whatever the tile's size.
+const tiles = new Map();
+function tileOf(name) {
+  if (!tiles.has(name)) {
+    const canvas = typeof OffscreenCanvas === 'function'
+      ? new OffscreenCanvas(SHEET_SIZE, SHEET_SIZE)
+      : Object.assign(document.createElement('canvas'), { width: SHEET_SIZE, height: SHEET_SIZE });
+    drawSheetTile(canvas.getContext('2d'), name);
+    tiles.set(name, canvas);
+  }
+  return tiles.get(name);
+}
+
+const patterns = new WeakMap();
+export function paintSheet(ctx, { path, name, matrix, bounds }) {
+  const tile = tileOf(name), pitch = SHEET_PITCH[name] ?? 4.6;
+  const [l, t, r, b] = bounds;
+  let byName = patterns.get(ctx);
+  if (!byName) patterns.set(ctx, byName = new Map());
+  if (!byName.has(name)) byName.set(name, ctx.createPattern(tile, 'repeat'));
+  ctx.save();
+  ctx.clip(path);
+  ctx.transform(...matrix);
+  ctx.scale(pitch / tile.width, pitch / tile.height);
+  const scale = tile.width / pitch;
+  ctx.fillStyle = byName.get(name);
+  ctx.fillRect(l * scale, t * scale, (r - l) * scale, (b - t) * scale);
+  ctx.restore();
+}

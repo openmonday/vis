@@ -5,9 +5,7 @@ import { buildGround } from './ground/model.js';
 import { buildObjects } from './objects/model.js';
 
 function groundFromObjects(objects, { base, boundaries }) {
-  // Objects describe appearance and placement; theme labels remain on the base points.
-  const themes = new Map(base.points.map(({ id, theme }) => [id, theme]));
-  return buildGround(objects.map(({ id, type }) => ({ theme: themes.get(id), type })), boundaries);
+  return buildGround(objects.map(({ theme, type }) => ({ theme, type })), boundaries, base);
 }
 
 // Draw order is build order. Each builder after base receives the previous result, a lookup of lower results (for
@@ -38,11 +36,11 @@ export function visibleLayers(choice, order = ORDER) {
 }
 
 // Even in "only" mode, compute its prerequisites; the caller draws only the selected results.
-export function buildLayers(choice, summaries, mapping, layout, containment) {
+export function buildLayers(choice, summaries, mapping) {
   const highest = visibleLayers(choice).at(-1);
   let previous, results = {};
   for (const { id, build } of LAYERS) {
-    previous = id === 'base' ? build(summaries, mapping, layout, containment) : build(previous, results, summaries);
+    previous = id === 'base' ? build(summaries, mapping) : build(previous, results, summaries);
     results = { ...results, [id]: previous };
     if (id === highest) break;
   }

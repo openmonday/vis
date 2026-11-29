@@ -2,8 +2,9 @@
    a hair cap, and one soft shadow on the street. Every limb is drawn far side first, so the figure reads at any angle.
    Ported from the pocket-city kit (PolyForm Noncommercial 1.0.0, April Zhu); see NOTICE.md. */
 import {
-  CAM_K, INK, P, depthOf, f, mix, pd, soft,
+  CAM_K, INK, depthOf, mix, soft,
 } from '../../app/projection.js';
+import { project } from '../../app/ink.js';
 import { M } from './vehicles.js';
 
 const SKINS = ['#f0c5a1', '#dcaa82', '#c48d65', '#a87154', '#f6d2b4'].map(soft);
@@ -27,47 +28,47 @@ export function dressed(k) {
   };
 }
 
-function ball(c, r, m, w = 0.9) {
-  const [X, Y] = P(...c), R = r * M * CAM_K;
-  return `<circle cx="${f(X)}" cy="${f(Y)}" r="${f(R)}" fill="${m.m}" stroke="${INK}" stroke-width="${w}"/>`
-    + `<circle cx="${f(X + R * 0.15)}" cy="${f(Y - R * 0.18)}" r="${f(R * 0.7)}" fill="${m.l}"/>`;
+function ball(sketch, c, r, m, w = 0.9) {
+  const R = r * M * CAM_K;
+  sketch.disc(c, R, R, { fill: m.m, stroke: INK, width: w });
+  sketch.disc(c, R * 0.7, R * 0.7, { fill: m.l, offset: [R * 0.15, -R * 0.18] });
 }
 
-// Limbs of one colour and thickness share a path; each is first drawn a little wider in a darker ink.
-function pfig(limbs) {
-  const outl = new Map(), runs = [];
+// Limbs of one colour and thickness are stroked together; each is first drawn a little wider in a darker ink, and all
+// the dark edges go under all the colours.
+function pfig(sketch, limbs) {
   for (const { a, b, r, col } of limbs) {
-    const d = pd([a, b], false), k = r + col;
-    const o = outl.get(k);
-    if (o) o.d += d; else outl.set(k, { r, col, d });
-    const last = runs[runs.length - 1];
-    if (last && last.k === k) last.d += d; else runs.push({ k, r, col, d });
+    sketch.stroke([a, b], mix(col, '#24182a', 0.5), 2 * r * M * CAM_K, { scale: 'model', pad: 0.7 });
   }
-  let s = '';
-  for (const { r, col, d } of outl.values()) {
-    s += `<path d="${d}" fill="none" stroke="${mix(col, '#24182a', 0.5)}" style="stroke-width:${(2 * r * M * CAM_K + 0.7).toFixed(2)}" stroke-linecap="round"/>`;
-  }
-  for (const { r, col, d } of runs) {
-    s += `<path d="${d}" fill="none" stroke="${col}" style="stroke-width:${(2 * r * M * CAM_K).toFixed(2)}" stroke-linecap="round"/>`;
-  }
-  return s;
+  for (const { a, b, r, col } of limbs) sketch.stroke([a, b], col, 2 * r * M * CAM_K, { scale: 'model' });
 }
 
-const pstick = (a, b, r, col) => {
-  const d = pd([a, b], false), W = 2 * r * M * CAM_K;
-  return `<path d="${d}" fill="none" stroke="${mix(col, '#24182a', 0.5)}" style="stroke-width:${(W + 0.7).toFixed(2)}" stroke-linecap="round"/>`
-    + `<path d="${d}" fill="none" stroke="${col}" style="stroke-width:${W.toFixed(2)}" stroke-linecap="round"/>`;
-};
-
-// The top of the head: hair, or a woolly hat (a dome over the ears, a folded cuff and a pompom).
-function headTop(HX, HY, R, hair, hat) {
-  if (!hat) {
-    return `<path d="M${f(HX - R)} ${f(HY + R * 0.15)}a${f(R)} ${f(R)} 0 0 1 ${f(2 * R)} 0Q${f(HX)} ${f(HY - R * 0.15)} ${f(HX - R)} ${f(HY + R * 0.15)}Z" fill="${hair}"/>`;
-  }
-  const r = R * 1.07, ink = 'stroke="#24182a" stroke-width=".4" stroke-linejoin="round"';
-  return `<path d="M${f(HX - r)} ${f(HY + R * 0.34)}L${f(HX - r)} ${f(HY + R * 0.02)}A${f(r)} ${f(R * 1.14)} 0 0 1 ${f(HX + r)} ${f(HY + R * 0.02)}L${f(HX + r)} ${f(HY + R * 0.34)}Z" fill="${hat}" ${ink}/>`
-    + `<path d="M${f(HX - r)} ${f(HY + R * 0.34)}L${f(HX - r)} ${f(HY + R * 0.02)}Q${f(HX)} ${f(HY - R * 0.16)} ${f(HX + r)} ${f(HY + R * 0.02)}L${f(HX + r)} ${f(HY + R * 0.34)}Q${f(HX)} ${f(HY + R * 0.16)} ${f(HX - r)} ${f(HY + R * 0.34)}Z" fill="${mix(hat, '#ffffff', 0.16)}" ${ink}/>`
-    + `<circle cx="${f(HX)}" cy="${f(HY - R * 1.12)}" r="${f(R * 0.32)}" fill="${mix(hat, '#ffffff', 0.3)}" ${ink}/>`;
+// The top of the head: hair, or a woolly hat (a dome over the ears, a folded cuff and a pompom). Drawn on the screen
+// round the projected head.
+function headTop(sketch, head, R, hair, hat) {
+  sketch.custom((ctx, view) => {
+    const [HX, HY] = project(view.rows, ...head);
+    ctx.beginPath();
+    if (!hat) {
+      ctx.moveTo(HX - R, HY + R * 0.15);
+      ctx.arc(HX, HY + R * 0.15, R, Math.PI, 0);
+      ctx.quadraticCurveTo(HX, HY - R * 0.15, HX - R, HY + R * 0.15);
+      ctx.fillStyle = hair;
+      ctx.fill();
+      return;
+    }
+    const r = R * 1.07;
+    ctx.ellipse(HX, HY + R * 0.02, r, R * 1.14, 0, Math.PI, 0);
+    ctx.lineTo(HX + r, HY + R * 0.34);
+    ctx.lineTo(HX - r, HY + R * 0.34);
+    ctx.closePath();
+    ctx.fillStyle = hat;
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(HX, HY - R * 1.12, R * 0.32, 0, Math.PI * 2);
+    ctx.fillStyle = mix(hat, '#ffffff', 0.3);
+    ctx.fill();
+  }, [head]);
 }
 
 // A walker's arms and body: a shirt with bare arms.
@@ -79,23 +80,27 @@ function dressTop(pst, at, h, bob, lk, arms) {
 
 const sq = (x, y, r) => [[x - r, y - r], [x + r, y - r], [x + r, y + r], [x - r, y + r]];
 
-// pedestrian({ p:[x, z], d:[dx, dz], walked, look }): one walker, swinging its arms and legs with the distance walked.
-export function pedestrian({ p, d, walked = 0, look }) {
+// The footprint and height of a walker, which the painter orders it by.
+export function walkerFootprint({ p, look }) {
+  return { fp: sq(p[0], p[1], 0.35 * M), z1: 1.9 * look.tall * M };
+}
+
+// pedestrian(sketch, { p:[x, z], d:[dx, dz], walked, look }): one walker, swinging its arms and legs with the distance
+// walked, recorded into a sketch for the current camera.
+export function pedestrian(sketch, { p, d, walked = 0, look }) {
   const limbs = [];
   const pst = (a, b, r, col) => limbs.push({ a, b, r, col });
   const [x, y] = p, s = walked, h = look.tall, n = [-d[1], d[0]];
   const ph = s * 2.4, sw = Math.sin(ph) * 0.26, bob = Math.abs(Math.cos(ph)) * 0.04;
   const at = (fwd, side, z) => [x + (d[0] * fwd + n[0] * side) * M, y + (d[1] * fwd + n[1] * side) * M, z * M];
-  let svg = `<ellipse cx="${f(P(x, y, 0)[0])}" cy="${f(P(x, y, 0)[1])}" rx="${f(0.34 * M * CAM_K)}" ry="${f(0.17 * M * CAM_K)}" fill="#65576e" opacity=".23"/>`;
+  sketch.disc([x, y, 0], 0.34 * M * CAM_K, 0.17 * M * CAM_K, { fill: '#65576e', alpha: 0.23 });
   // legs and arms: draw the far side first
   const legs = [[sw, 0.1], [-sw, -0.1]].sort((a, b) => depthOf(at(0, a[1], 0)) - depthOf(at(0, b[1], 0)));
   for (const [fw, sd] of legs) pst(at(0, sd, 0.78 * h + bob), at(fw, sd, 0.05), 0.1, look.pants);
   const armL = at(-sw * 0.8, 0.26, 0.98 * h + bob), armR = at(sw * 0.8, -0.26, 0.98 * h + bob);
   const arms = [[armL, 0.26], [armR, -0.26]].sort((a, b) => depthOf(a[0]) - depthOf(b[0]));
   dressTop(pst, at, h, bob, look, arms);
-  svg += pfig(limbs);
-  svg += ball(at(0, 0, 1.6 * h + bob), 0.21, look.skin, 0.5);
-  const [HX, HY] = P(...at(0, 0, 1.62 * h + bob)), R = 0.215 * M * CAM_K;
-  svg += headTop(HX, HY, R, look.hair, look.hat);
-  return { fp: sq(x, y, 0.35 * M), z1: 1.9 * h * M, svg };
+  pfig(sketch, limbs);
+  ball(sketch, at(0, 0, 1.6 * h + bob), 0.21, look.skin, 0.5);
+  headTop(sketch, at(0, 0, 1.62 * h + bob), 0.215 * M * CAM_K, look.hair, look.hat);
 }

@@ -25,12 +25,33 @@ Read `README.md` first. It holds the settled decisions and the open questions.
   - `draft/`: draft validation and promotion from staging to summaries.
   - `mapping.js`: the mapping file, the only writer of theme-to-type entries.
 - `src/client/`: the client. It reads session summaries and renders the world.
-  - `app/`: page composition, the camera, the panel controls, and the ink core: `projection.js` (the projection,
-    shading and shape primitives) and `painter.js` (compiles ink markup to canvas).
+  - `app/`: page composition and the drawing core.
+    - `projection.js`: the camera projection, shading and the shape primitives of the ink kit. Ported; see NOTICE.md.
+    - `ink.js`: retained ink. A `Sketch` records a drawing once in world space, and `drawModel` replays it for any
+      camera. Buildings, the ground and the details are recorded this way.
+    - `sprites.js`: a drawing rendered once to a canvas and reused for nearby views. Trees use it.
+    - `markup.js`: compiles the kit's SVG-like markup to canvas paths. Used only for sprites.
+    - `painter.js`: one frame. While the camera moves it paints the still world and the movers in one depth order;
+      when it stops it caches the still world and paints only the movers over it.
+    - `order.js`: the depth order of standing parts, from their footprints on the screen.
+    - `sheets.js`: the surface textures for roofs and paving. Ported; see NOTICE.md.
+    - `camera.js`: orbit, pan and zoom. `hud.js`: the panel controls.
   - `data/`: reads and checks the summaries and the mapping file.
   - `world/`: shared pure model: style, Object details, types, size, hashing, and text order.
-  - `layers/`: one folder per layer. Each holds `model.js` (pure data) and `render.js` (draws it in ink). The base layer also owns the layout: `layout/` (the force simulation and the block packing, plus the rectangle collision both share, no boundary), `containment.js` (the region's
-    circle or box, derived from the placed Objects), and `footprint.js`. `objects/` holds the pluggable Object styles, and `objects/style/ink/` is the current one: buildings, trees, palettes. `details/` draws what is not a session Object, including the pedestrians and cars (`figures.js`, `vehicles.js`). `index.js` builds the layer stack; `dispatch.js` draws it.
+  - `layers/`: one folder per layer. Each holds `model.js` (pure data) and `render.js` (records the result into a
+    sketch). `index.js` builds the layer stack; `dispatch.js` builds the scene the painter draws.
+    - `base/`: the layout. `base/city/` is the city plan: `treemap.js` tiles the rectangle with one district per theme
+      region, `blocks.js` lays out a district of buildings (blocks with buildings on their edges, facing the street),
+      `park.js` a park of trees, `network.js` cuts the street network at its junctions and bridges, `index.js` runs
+      the plan and grows or shrinks districts until every Object fits, and `dimensions.js` holds the sizes. `footprint.js`
+      gives each Object's footprint.
+    - `boundaries/`: each district's outline, and the street network labelled with the regions on either side.
+    - `objects/`: the Objects. `objects/style/ink/` is the current style: `building.js` (the building as a retained
+      model), `tree.js` (the tree forms, drawn to sprites), `palette.js`. `crowns.js` is the crown budget.
+    - `ground/`: the ground print: region colours, blocks and yards, roads by the road rule table, canals with quay walls,
+      ponds, and bridges. `palette.js` and `road-rules.js` are its tables.
+    - `details/`: the moving people and cars (`model.js` plans their routes, `figures.js` and `vehicles.js` draw them),
+      and the still plantings (`plantings.js`).
   - `NOTICE.md`: credits the drawing kit the ink style is ported from, and its licence.
 - `scripts/`: developer tooling. It holds the Vite data plugin and the comparison scripts. It is neither page code nor tests.
 - `tests/pipeline/` and `tests/client/`: tests, mirroring `src/`.

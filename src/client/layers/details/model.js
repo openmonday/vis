@@ -1,72 +1,47 @@
-// Pure route planning for the moving details: the cars and people that travel the road network.
+import { buildPlantings } from './plantings.js';
+
+// Pure route planning for the moving details: the cars and people that travel the street network.
 //
-// The network is the seams of the boundaries layer, each one a two-way street. Every direction of a seam gives a
-// directed lane: a car drives on the right of its travel, inside the printed road; a person walks on the right of
-// theirs, on the pavement just beyond the road's edge. A mover follows a closed loop of directed lanes. It continues
-// through junctions, and it turns back only at a dead end (a U-turn round the end of the road, never a reversal in
-// the middle of a road). A loop is one continuous polyline, so a mover never teleports; placed() in render.js only
-// reads the pose at a time along it. Each directed lane belongs to at most one loop, and the movers of a loop share
-// one speed and are spaced evenly round it, so no two movers overlap in a lane. Crossings at junctions between loops
-// are not timed. All lengths are world units.
-const CAR_HALF = 0.25, PERSON_HALF = 0.17, PAD = 0.06;
+// The network is the ground layer's roads, each piece a two-way way. Every direction of a piece gives a directed lane:
+// a car drives on the right of its travel, in the middle of its half of the carriageway; a person walks on the right
+// of theirs, along the middle of the pavement (or, on a park path, a quarter of the way in). A mover follows a closed
+// loop of directed lanes. It continues through junctions, and it turns back only at a dead end (a U-turn round the end
+// of the road, never a reversal in the middle of one). A loop is one continuous polyline, so a mover never teleports;
+// placed() in render.js only reads the pose at a time along it. Each directed lane belongs to at most one loop, and
+// the movers of a loop share one speed and are spaced evenly round it, so no two movers overlap in a lane. Crossings
+// at junctions between loops are not timed. All lengths are world units.
 const CAR = {
-  kind: 'car', radius: 0.53, max: 30, spacing: 14, minLoop: 16, speed: 1.30,
-  lane: (halfWidth) => halfWidth - CAR_HALF - PAD,
+  kind: 'car', max: 36, spacing: 9, minLoop: 14, speed: 1.3,
+  lane: ({ cars, width, walk }) => (cars ? (width - 2 * walk) / 4 : null),
 };
 const PERSON = {
-  kind: 'person', radius: 0.23, max: 60, spacing: 8, minLoop: 10, speed: 0.60,
-  lane: (halfWidth) => halfWidth + PERSON_HALF + PAD,
+  kind: 'person', max: 90, spacing: 4.5, minLoop: 8, speed: 0.5,
+  lane: ({ width, walk }) => (walk ? width / 2 - walk / 2 : width / 4),
 };
 const TURN_STEPS = 6;
-const ATTEMPTS = 300;
+const ATTEMPTS = 400;
 const MIN_LANE = 0.05;
 
-const inside = ({ x, z }, { minX, maxX, minZ, maxZ }) => x >= minX && x <= maxX && z >= minZ && z <= maxZ;
-
-function inset({ minX, maxX, minZ, maxZ }, by) {
-  return { minX: minX + by, maxX: maxX - by, minZ: minZ + by, maxZ: maxZ - by };
-}
-
-// Whether the segment from `from` to `to` touches the box, its sides included.
-function crosses(from, to, { minX, maxX, minZ, maxZ }) {
-  if (minX > maxX || minZ > maxZ) return false;
-  let enter = 0, exit = 1;
-  for (const [p, d, lo, hi] of [[from.x, to.x - from.x, minX, maxX], [from.z, to.z - from.z, minZ, maxZ]]) {
-    if (d === 0) {
-      if (p < lo || p > hi) return false;
-      continue;
-    }
-    const a = (lo - p) / d, b = (hi - p) / d;
-    enter = Math.max(enter, Math.min(a, b));
-    exit = Math.min(exit, Math.max(a, b));
-  }
-  return enter <= exit;
-}
-
-// The axis-aligned box that holds a footprint turned by `turn`: conservative, so movers keep clear of it.
-function boxOf({ x, z, footprint: { w, d } }, turn) {
-  const c = Math.abs(Math.cos(turn)), s = Math.abs(Math.sin(turn));
-  const ex = (c * w + s * d) / 2, ez = (s * w + c * d) / 2;
-  return { minX: x - ex, maxX: x + ex, minZ: z - ez, maxZ: z + ez };
-}
-
-// The junctions: seam points within `tolerance` of one another are one node. Each seam becomes the segments between
-// its consecutive nodes. A pair of nodes joined twice keeps one segment, so two lanes never sit on one line.
+// The junctions: road ends within `tolerance` of one another are one node. Each road piece becomes a segment between
+// two nodes. A pair of nodes joined twice keeps one segment, so two lanes never sit on one line.
 function networkOf(roads, tolerance) {
-  const nodes = [], segments = [], joined = new Set();
+  const nodes = [], segments = [], joined = new Set(), index = new Map();
+  const cell = (v) => Math.round(v / tolerance);
   const nodeAt = (p) => {
-    const found = nodes.findIndex((q) => Math.hypot(q.x - p.x, q.z - p.z) <= tolerance);
-    if (found !== -1) return found;
+    const key = `${cell(p.x)},${cell(p.z)}`;
+    if (index.has(key)) return index.get(key);
     nodes.push({ x: p.x, z: p.z });
+    index.set(key, nodes.length - 1);
     return nodes.length - 1;
   };
-  for (const { path, halfWidth } of roads) {
+  for (const road of roads) {
+    const { path } = road.edge;
     for (let i = 1; i < path.length; i++) {
       const a = nodeAt(path[i - 1]), b = nodeAt(path[i]);
       const key = `${Math.min(a, b)}:${Math.max(a, b)}`;
       if (a === b || joined.has(key)) continue;
       joined.add(key);
-      segments.push({ a, b, halfWidth, length: Math.hypot(nodes[b].x - nodes[a].x, nodes[b].z - nodes[a].z) });
+      segments.push({ a, b, road, length: Math.hypot(nodes[b].x - nodes[a].x, nodes[b].z - nodes[a].z) });
     }
   }
   const degree = new Array(nodes.length).fill(0);
@@ -79,10 +54,9 @@ function networkOf(roads, tolerance) {
 
 const isBack = (a, b) => a.seg === b.seg && a.sign !== b.sign;
 
-// Connects lane a to lane b at their shared node. A straight junction needs no points between the two lane ends.
-// A U-turn at a dead end is an arc about the midpoint of the two ends, through the road's end; its points lie between
-// the ends. Returns those points, or null when the connector leaves the plate or meets an obstacle.
-function connector(a, b, bounds, obstacles) {
+// Connects lane a to lane b at their shared node. A junction needs no points between the two lane ends. A U-turn at a
+// dead end is an arc about the midpoint of the two ends, through the road's end; its points lie between the ends.
+function connector(a, b) {
   const via = [];
   if (isBack(a, b)) {
     const c = { x: (a.end.x + b.start.x) / 2, z: (a.end.z + b.start.z) / 2 };
@@ -92,29 +66,21 @@ function connector(a, b, bounds, obstacles) {
       via.push({ x: c.x + a.offset * Math.cos(t), z: c.z + a.offset * Math.sin(t) });
     }
   }
-  const chain = [a.end, ...via, b.start];
-  for (let i = 0; i + 1 < chain.length; i++) {
-    if (!inside(chain[i], bounds)) return null;
-    if (obstacles.some((rect) => crosses(chain[i], chain[i + 1], rect))) return null;
-  }
   return via;
 }
 
 // The directed lanes of one kind of mover, each with the lanes it may continue onto (`succ`). A lane is offset to the
-// right of its own travel by the kind's offset. At a dead end the lane is pulled back, so the U-turn stays on the plate.
-function lanesOf({ nodes, segments, degree }, config, bounds, footprints) {
-  const clear = config.radius + PAD;
-  const safe = inset(bounds, clear);
-  const obstacles = footprints.map((rect) => inset(rect, -clear));
+// right of its own travel by the kind's offset. At a dead end the lane is pulled back, so the U-turn stays on the road.
+function lanesOf({ nodes, segments, degree }, config) {
   const lanes = [];
-  segments.forEach(({ a, b, halfWidth, length }, seg) => {
-    const k = config.lane(halfWidth);
-    if (k < 0) return;
+  segments.forEach(({ a, b, road, length }, seg) => {
+    const k = config.lane(road);
+    if (k === null || k < 0) return;
     const ux = (nodes[b].x - nodes[a].x) / length, uz = (nodes[b].z - nodes[a].z) / length;
     for (const [from, to, sign] of [[a, b, 1], [b, a, -1]]) {
       const dir = { x: sign * ux, z: sign * uz };
       const side = { x: dir.z * k, z: -dir.x * k };
-      const pull = k + config.radius;
+      const pull = k;
       const start = {
         x: nodes[from].x + side.x + (degree[from] === 1 ? dir.x * pull : 0),
         z: nodes[from].z + side.z + (degree[from] === 1 ? dir.z * pull : 0),
@@ -124,8 +90,7 @@ function lanesOf({ nodes, segments, degree }, config, bounds, footprints) {
         z: nodes[to].z + side.z - (degree[to] === 1 ? dir.z * pull : 0),
       };
       const len = Math.hypot(end.x - start.x, end.z - start.z);
-      if (len < MIN_LANE || !inside(start, safe) || !inside(end, safe)) continue;
-      if (obstacles.some((rect) => crosses(start, end, rect))) continue;
+      if (len < MIN_LANE) continue;
       lanes.push({ from, to, seg, sign, start, end, offset: k, length: len, succ: [] });
     }
   });
@@ -135,10 +100,7 @@ function lanesOf({ nodes, segments, degree }, config, bounds, footprints) {
     const options = leaving.get(lane.to) ?? [];
     // A U-turn is the only way on only where nothing else leaves the node.
     const onward = options.filter((j) => !isBack(lane, lanes[j]));
-    for (const j of onward.length ? onward : options) {
-      const via = connector(lane, lanes[j], bounds, obstacles);
-      if (via) lane.succ.push({ to: j, via });
-    }
+    for (const j of onward.length ? onward : options) lane.succ.push({ to: j, via: connector(lane, lanes[j]) });
   }
   return lanes;
 }
@@ -250,10 +212,13 @@ function moversOf(lanes, config, random) {
   return details;
 }
 
-export function buildDetails({ roads }, { base: { bounds, points }, objects = [] }, random = Math.random) {
-  const turns = new Map(objects.map(({ id, turn }) => [id, turn ?? 0]));
-  const footprints = points.filter(({ x }) => x !== null).map((point) => boxOf(point, turns.get(point.id) ?? 0));
+// Layer L4: { movers, plantings }. The movers travel the roads (above); the plantings stand still (plantings.js).
+export function buildDetails({ roads }, { base }, random = Math.random) {
+  const { bounds } = base;
   const span = Math.max(1, bounds.maxX - bounds.minX, bounds.maxZ - bounds.minZ);
-  const network = networkOf(roads.map(({ edge: { path }, width }) => ({ path, halfWidth: width / 2 })), span * 1e-6);
-  return [CAR, PERSON].flatMap((config) => moversOf(lanesOf(network, config, bounds, footprints), config, random));
+  const network = networkOf(roads, span * 1e-6);
+  return {
+    movers: [CAR, PERSON].flatMap((config) => moversOf(lanesOf(network, config), config, random)),
+    plantings: buildPlantings(base),
+  };
 }

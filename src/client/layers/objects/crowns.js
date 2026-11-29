@@ -5,9 +5,9 @@
 // in proportion to the budget, but never fewer than MIN_SPRAYS. Each spray is scaled up by sqrt(FULL / count), so a
 // crown with fewer sprays still covers about the same area (the total leaf area stays the same).
 // Above the budget, the total number of sprays is FULL_SPRAYS * CROWN_BUDGET, or MIN_SPRAYS per tree once there are
-// more than CROWN_BUDGET * FULL_SPRAYS / MIN_SPRAYS trees (about 530).
+// more than CROWN_BUDGET * FULL_SPRAYS / MIN_SPRAYS trees (about 1430).
 export const FULL_SPRAYS = 43; // the kit's count per crown
-export const CROWN_BUDGET = 110; // full-size crowns for the whole world
+export const CROWN_BUDGET = 300; // full-size crowns for the whole world (each is drawn into a sprite, not every paint)
 export const MIN_SPRAYS = 9;
 export const FULL_CROWN = Object.freeze({ count: FULL_SPRAYS, scale: 1 });
 

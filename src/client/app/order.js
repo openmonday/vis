@@ -9,17 +9,9 @@ export function orderParts(items, view, project) {
   if (items.length < 2) return items;
   const depth = (p) => p[0] * view[0] + p[1] * view[1] + p[2] * view[2];
   if (items.some((item) => !item.fp)) return items.slice().sort((a, b) => depth(a.at) - depth(b.at));
-  const g = norm([view[0], view[1], 0]), pp = [-g[1], g[0]], N = items.length;
-  const geo = items.map((item) => {
-    const pg = item.fp.map((q) => [q[0] * pp[0] + q[1] * pp[1], q[0] * g[0] + q[1] * g[1]]);
-    const ps = pg.map((q) => q[0]);
-    let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
-    for (const q of item.fp) for (const z of [0, item.z1]) {
-      const [X, Y] = project(q[0], q[1], z);
-      x0 = Math.min(x0, X); x1 = Math.max(x1, X); y0 = Math.min(y0, Y); y1 = Math.max(y1, Y);
-    }
-    return { pg, p0: Math.min(...ps), p1: Math.max(...ps), dep: pg.reduce((a, q) => a + q[1], 0) / pg.length, sb: [x0, y0, x1, y1] };
-  });
+  const frame = groundFrame(view);
+  const geo = items.map((item) => placeOf(item, frame, project));
+  const N = items.length;
   // Sweep along screen x: items are visited by their left edge, and only those still open in x are compared.
   const byLeft = Array.from({ length: N }, (_, i) => i).sort((a, b) => geo[a].sb[0] - geo[b].sb[0] || a - b);
   const after = Array.from({ length: N }, () => []), indeg = new Array(N).fill(0);
@@ -31,19 +23,44 @@ export function orderParts(items, view, project) {
     for (const a of open) if (geo[a].sb[2] >= B.sb[0]) spare.push(a);
     [open, spare] = [spare, open];
     for (const a of open) {
-      const A = geo[a];
-      if (A.sb[3] < B.sb[1] || B.sb[3] < A.sb[1]) continue;
       // Pairs are always taken in index order, as the pairwise comparison did.
-      const i = Math.min(a, b), j = Math.max(a, b), I = geo[i], J = geo[j];
-      const lo = Math.max(I.p0, J.p0), hi = Math.min(I.p1, J.p1);
-      if (hi - lo < 1e-4) continue;
-      const pm = (lo + hi) / 2, gi = gAt(I.pg, pm), gj = gAt(J.pg, pm);
-      if (Math.abs(gi - gj) < 1e-6) continue;
-      if (gi < gj) { after[i].push(j); indeg[j]++; } else { after[j].push(i); indeg[i]++; }
+      const i = Math.min(a, b), j = Math.max(a, b);
+      const side = nearer(geo[i], geo[j]);
+      if (side > 0) { after[i].push(j); indeg[j]++; } else if (side < 0) { after[j].push(i); indeg[i]++; }
     }
     open.push(b);
   }
   return topoOrder(items, geo, after, indeg);
+}
+
+// The ground frame of a view direction: pp runs across the screen, g toward the viewer.
+export function groundFrame(view) {
+  const g = norm([view[0], view[1], 0]);
+  return { g, pp: [-g[1], g[0]] };
+}
+
+// What the order needs to know of one item: its footprint in the ground frame, its extent across the screen, its mean
+// depth, and its box on the screen (sb).
+export function placeOf(item, { g, pp }, project) {
+  const pg = item.fp.map((q) => [q[0] * pp[0] + q[1] * pp[1], q[0] * g[0] + q[1] * g[1]]);
+  let p0 = Infinity, p1 = -Infinity;
+  for (const q of pg) { if (q[0] < p0) p0 = q[0]; if (q[0] > p1) p1 = q[0]; }
+  let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+  for (const q of item.fp) for (const z of [0, item.z1]) {
+    const [X, Y] = project(q[0], q[1], z);
+    x0 = Math.min(x0, X); x1 = Math.max(x1, X); y0 = Math.min(y0, Y); y1 = Math.max(y1, Y);
+  }
+  return { pg, p0, p1, dep: pg.reduce((a, q) => a + q[1], 0) / pg.length, sb: [x0, y0, x1, y1] };
+}
+
+// 1 when b stands in front of a (b is drawn later), -1 when a stands in front of b, 0 when neither hides the other.
+export function nearer(A, B) {
+  if (A.sb[3] < B.sb[1] || B.sb[3] < A.sb[1] || A.sb[2] < B.sb[0] || B.sb[2] < A.sb[0]) return 0;
+  const lo = Math.max(A.p0, B.p0), hi = Math.min(A.p1, B.p1);
+  if (hi - lo < 1e-4) return 0;
+  const pm = (lo + hi) / 2, ga = gAt(A.pg, pm), gb = gAt(B.pg, pm);
+  if (Math.abs(ga - gb) < 1e-6) return 0;
+  return ga < gb ? 1 : -1;
 }
 
 function norm(a) { const l = Math.hypot(...a) || 1; return a.map((v) => v / l); }

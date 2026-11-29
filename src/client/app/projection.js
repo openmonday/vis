@@ -248,6 +248,15 @@ export const castShadow = (pts3, z0 = 0, clip = null) => {
   return clip ? clipTo(clip, s) : s;
 };
 
+// The ground shadow of an upright shape: its footprint ring (ground points [x, y]) and the same ring lifted to
+// `height`, pushed away from the sun and laid on the ground; the hull of both. The sun stands still in the world, as
+// it does for the shading (SUN), so a shadow does not turn with the camera.
+const SHADOW_DIR = (() => { const l = Math.hypot(SUN[0], SUN[1]); return [-SUN[0] / l, -SUN[1] / l]; })();
+export function groundShadow(ring, height, top = ring) {
+  const k = SHADOW_LEN * height;
+  return hull([...ring, ...top.map(([x, y]) => [x + SHADOW_DIR[0] * k, y + SHADOW_DIR[1] * k])]);
+}
+
 let _clipN = 0;
 export const clipTo = (pts3, inner) => {
   const id = 'k' + (++_clipN);
@@ -259,8 +268,15 @@ let INK_K = 1, UPX = 1, WOBBLE = 0;
 export const inkK = () => INK_K;
 export const unitsPerPx = () => UPX;
 
-let VIEW_BOX = null;
+let VIEW_BOX = null, PPU = 1, PAINT_SCALE = 1;
 export const viewBox = () => VIEW_BOX;
+
+// Everything a retained model needs to paint at the current camera (ink.js): the projection rows, the scale, the ink
+// width and the drawing's size.
+export const viewOf = () => ({
+  rows: camRows(), ppu: PPU, unitsPerPx: UPX, inkK: INK_K, paintScale: PAINT_SCALE, size: VIEW_BOX,
+  yaw: YAW, pitch: PITCH, dpr: PAINT_SCALE / PPU,
+});
 // Culling: is this footprint of a vertical prism entirely off the frame?
 export const offView = (fp, z0, z1, m = 8) => {
   if (!VIEW_BOX) return false;
@@ -271,6 +287,25 @@ export const offView = (fp, z0, z1, m = 8) => {
   }
   return x1 < -m || y1 < -m || x0 > VIEW_BOX[0] + m || y0 > VIEW_BOX[1] + m;
 };
+
+// Runs fn with the camera turned to yaw and pitch at a scale of ppu screen pixels per drawing unit, the world point
+// `origin` at the drawing's origin, and no culling; then puts the camera back. Used to draw a sprite once for a range
+// of nearby views (sprites.js).
+export function withView({ yaw, pitch, ppu, dpr, origin }, fn) {
+  const saved = { YAW, PITCH, RC, RCZ, OX, OY, VIEW_BOX, PPU, PAINT_SCALE, UPX, INK_K, WOBBLE, pathPrecision };
+  setCam(yaw, pitch);
+  RC = [0, 0]; RCZ = 0; OX = 0; OY = 0;
+  const [ox, oy] = P(...origin);
+  OX = -ox; OY = -oy;
+  VIEW_BOX = null; PPU = ppu; PAINT_SCALE = ppu * dpr; UPX = 1 / ppu; INK_K = 0.83 / ppu; WOBBLE = 0;
+  pathPrecision = 1000;
+  try {
+    return fn();
+  } finally {
+    ({ RC, RCZ, OX, OY, VIEW_BOX, PPU, PAINT_SCALE, UPX, INK_K, WOBBLE, pathPrecision } = saved);
+    setCam(saved.YAW, saved.PITCH);
+  }
+}
 
 // Sets the camera, the zoom and the canvas size for one paint. Returns what the painter needs:
 // the viewBox in model units and the device pixels per model unit.
@@ -297,6 +332,8 @@ export function setViewport({ width, height, dpr, yaw, pitch, target, bounds, zo
   OX = vbW / 2 - (RC[0] - RC[1]) * C;
   OY = vbH / 2 - (RC[0] + RC[1]) * S;
   VIEW_BOX = [vbW, vbH];
+  PPU = ppu;
+  PAINT_SCALE = ppu * dpr;
   UPX = 1 / ppu;
   INK_K = 0.83 / ppu;
   WOBBLE = wobble;

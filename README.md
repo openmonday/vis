@@ -7,7 +7,7 @@ Visualize your AI usage. A world drawn in ink, built from your AI session logs, 
 ## What it does (v1)
 
 1. **Pipeline** reads raw AI session logs. An agent CLI (Claude Code, Codex, or pi) runs a skill that has the agent write a draft summary for each session. The pipeline validates each draft and stores one *session summary* per session.
-2. **Client** reads those summaries, groups sessions into *theme regions* by their theme, and draws them as one world. Each session appears as an Object of the type its theme maps to. One force-directed layout places every Object; the theme regions are what that layout produces, not areas it has to fit into.
+2. **Client** reads those summaries, groups sessions into *theme regions* by their theme, and draws them as one world, laid out as a small city. Each session appears as an Object of the type its theme maps to. One layout, the city plan, places every Object: each theme region becomes a district of the city (blocks of buildings, or a park of trees) sized from its own Objects, and the districts are separated by streets and canals.
 3. The user clicks a theme region to see the sessions in it, then clicks a session to read its Q&A exchanges.
 
 ## Data contract
@@ -30,7 +30,7 @@ The pipeline writes summaries only after validating them. Drafts are written to 
 
 The mapping file `data/mapping.json` is also written by the pipeline. It has two parts: `types`, the list of Object types, and `themes`, which maps each theme label to an Object type. A theme that is missing from `themes` is assigned an Object type by a hash of the theme label, and the result is written back to the file. Users may edit the file by hand.
 
-The client reads these files and does not call any AI model. Object details (size, height, and so on) and Lot positions are computed by the client from the raw values in the summary and the mapping file. They are not stored.
+The client reads these files and does not call any AI model. Object details (size, height, and so on) and Object positions are computed by the client from the raw values in the summary and the mapping file. They are not stored.
 
 The contract covers session data only. Visuals (layout, materials, shapes, colors) are not part of it, except for the session images listed above, which the session shows as they are. Demos may explore freely, and the contract may gain fields as the design develops; each change to the file shape is agreed with the user first.
 
@@ -43,6 +43,20 @@ raw logs ──► adapter ──► agent drafts (skill) ──► staging ─�
 - The pipeline and client are separate. They share nothing except the files in `data/summaries/` and `data/mapping.json`.
 - Adapters extract each session from its raw log. They do not summarise.
 - Raw logs stay on the local machine. The pipeline reads them in place and does not copy them.
+
+## The world (client)
+
+The client builds the world in five layers, each from the one below (`src/client/layers/`):
+
+1. **Base**: the layout. The city plan (`base/city/`) tiles one rectangle with one district per theme region, using a binary treemap whose areas come from each theme's Objects. Each split of the tiling leaves a gap: a road, or, for the first split of a city of three or more districts, a canal with a quay road on each bank. Inside a district of buildings, lanes cut blocks, and the buildings stand in rows along the block edges, each facing a street. Inside a park, the trees grow as one wood, with a path through it and, in a big park, a pond. A district that cannot place all its Objects is grown, and one that leaves too much frontage empty is shrunk, and the tiling is redone. The plan is the same on every run.
+2. **Boundaries**: each district's outline, and every piece of the street network labelled with the theme regions on its sides.
+3. **Objects**: one tree or building per session; a building on a street may keep a shop there.
+4. **Ground**: region colours, blocks and yards, roads by the road rule table, canals with quay walls, ponds, and bridges.
+5. **Details**: people and cars that travel the street network, and plantings (small trees and bushes that are not sessions).
+
+Drawing is retained: each building and the whole ground are recorded once in world space (`app/ink.js`) and only projected by each paint. Trees are drawn to sprites that are reused across nearby views (`app/sprites.js`). While the camera stays still, the static world is cached as one frame, and each animation frame paints only the movers (`app/painter.js`).
+
+On the page: drag to turn, shift-drag or right-drag to move, and scroll to zoom toward the pointer.
 
 ## Scope
 

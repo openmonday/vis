@@ -1,23 +1,74 @@
 // The ink style: one Object as a drawn tree, building or placeholder block.
-// Trees are built once per session and only projected by a paint; buildings are cheap enough to lay out each time.
+//
+// Each Object becomes a stander for the painter: its footprint and height (the painter orders standers by them), the
+// world box it fills (for culling), its shadow on the ground (the ground print draws all shadows at once), and
+// paint(ctx, view, env), which draws it for the current camera. A building is recorded once into a retained model
+// (app/ink.js) and only projected by each paint; a tree is drawn into a sprite (app/sprites.js) and placed.
 import { buildingParams, variantFor } from '../../../../world/size.js';
-import { depthOf } from '../../../../app/projection.js';
+import { CAM_K, P, groundShadow } from '../../../../app/projection.js';
+import { Sketch, drawModel, project } from '../../../../app/ink.js';
 import { outlineKind, outlineRing } from '../../../../world/outline.js';
-import { buildingMarkup, frameOf, placeholderMarkup, roofKind } from './building.js';
+import { buildingSketch, frameOf, placeholderSketch, roofKind } from './building.js';
 import { buildingPalette, treePalette } from './palette.js';
 import { TREE_STYLES, drawTree, makeTree } from './tree.js';
 import { FULL_CROWN } from '../../crowns.js';
 
-const trees = new Map();
+const square = (x, z, r) => [[x - r, z - r], [x + r, z - r], [x + r, z + r], [x - r, z + r]];
+const circle = (x, z, r, n) => Array.from({ length: n }, (_, i) => {
+  const a = (i / n) * Math.PI * 2;
+  return [x + Math.cos(a) * r, z + Math.sin(a) * r];
+});
 
-// The footprint corner nearest the viewer: ordering Objects by it keeps a row of neighbours from overlapping wrongly.
-function nearCorner(corners, h) {
-  let best = null;
-  for (const [x, y] of corners) {
-    const d = depthOf([x, y, h / 2]);
-    if (!best || d > best.d) best = { d, at: [x, y, h / 2] };
-  }
-  return best.at;
+// A stander drawn from a model recorded on first use.
+export function modelStander({ key, fp, z1, shadow, record }) {
+  let model = null;
+  const ensure = () => {
+    if (!model) {
+      const sketch = new Sketch();
+      record(sketch);
+      model = sketch.finish();
+    }
+    return model;
+  };
+  return {
+    key, fp, z1, shadow,
+    get box() { return ensure().box; },
+    at: [fp.reduce((s, p) => s + p[0], 0) / fp.length, fp.reduce((s, p) => s + p[1], 0) / fp.length, z1 / 2],
+    paint: (ctx, view) => drawModel(ctx, ensure(), view),
+  };
+}
+
+// A tree as a stander drawn from a sprite. palette: from treePalette; crowns: { count, scale } (crowns.js).
+export function treeStander({ key, x, z, h, seed, palette, crowns = FULL_CROWN, forms = TREE_STYLES }) {
+  const form = forms[seed % forms.length];
+  const tree = makeTree(form, { x, z, H: h, seed, m: palette.leaf, m2: palette.second, share2: palette.share, crowns });
+  const { ext, zTop } = tree;
+  const sprite = {
+    key: `${key}:${crowns.count}`,
+    anchor: [x, z, 0],
+    box: [x - ext, z - ext, 0, x + ext, z + ext, zTop],
+    markup: () => drawTree(tree, { bark: palette.bark, palette, m: palette.leaf, m2: palette.second, share: palette.share }),
+    project: P,
+    // The stand-in: a trunk and a round crown in the leaf colour.
+    rough: (ctx, at, view) => {
+      const [cx, cy] = project(view.rows, x, z, zTop * 0.62);
+      const r = ext * 0.9 * CAM_K;
+      ctx.strokeStyle = palette.bark;
+      ctx.lineWidth = 0.08 * CAM_K;
+      ctx.beginPath(); ctx.moveTo(at[0], at[1]); ctx.lineTo(cx, cy); ctx.stroke();
+      ctx.fillStyle = palette.leaf.m;
+      ctx.beginPath(); ctx.ellipse(cx, cy, r, r * 0.9, 0, 0, Math.PI * 2); ctx.fill();
+    },
+  };
+  return {
+    key,
+    at: [x, z, h / 2],
+    fp: square(x, z, Math.min(ext, Math.max(0.12, h * 0.2))),
+    z1: zTop,
+    box: sprite.box,
+    shadow: groundShadow(square(x, z, 0.08), h * 0.55, circle(x, z, ext * 0.55, 10)),
+    paint: (ctx, view, env) => env.sprites.draw(ctx, view, sprite, project(view.rows, x, z, 0)),
+  };
 }
 
 // crowns: the crown budget's share for a tree ({ count, scale }, from crowns.js); the full crown when none is given.
@@ -27,21 +78,7 @@ export function inkObject({ id, type, style, height, shade, x, z, turn = 0, use 
 
   if (type === 'tree') {
     const palette = treePalette(style, shade, variant.seed);
-    const form = TREE_STYLES[variant.seed % TREE_STYLES.length];
-    const stamp = `${x}:${z}:${h}:${form}:${crowns.count}:${crowns.scale}`;
-    let cached = trees.get(id);
-    if (!cached || cached.stamp !== stamp) {
-      cached = { stamp, tree: makeTree(form, { x, z, H: h, seed: variant.seed, m: palette.leaf, m2: palette.second, share2: palette.share, crowns }) };
-      trees.set(id, cached);
-    }
-    const { tree } = cached;
-    return {
-      key: `object:${id}`,
-      at: [x, z, h / 2],
-      fp: [[x - tree.ext, z - tree.ext], [x + tree.ext, z - tree.ext], [x + tree.ext, z + tree.ext], [x - tree.ext, z + tree.ext]],
-      z1: tree.zTop,
-      build: () => drawTree(tree, { bark: palette.bark, palette, m: palette.leaf, m2: palette.second, share: palette.share }),
-    };
+    return treeStander({ key: `object:${id}`, x, z, h, seed: variant.seed, palette, crowns });
   }
 
   if (type === 'building') {
@@ -53,24 +90,26 @@ export function inkObject({ id, type, style, height, shade, x, z, turn = 0, use 
     const roof = roofKind(ring, variant.seed);
     const wallH = roof === 'flat' ? h - 0.03 : p.wallH;
     const palette = buildingPalette(style, shade, variant.seed);
-    return {
+    const ground = corners.map(([a, b]) => [a, b]);
+    return modelStander({
       key: `object:${id}`,
-      at: nearCorner(corners, h),
-      fp: corners,
+      fp: ground,
       z1: h,
-      build: () => buildingMarkup({
+      shadow: groundShadow(ground, roof === 'flat' ? wallH : wallH + (h - wallH) * 0.6),
+      record: (sketch) => buildingSketch(sketch, {
         ring, wallH, roofH: h - wallH, P: palette, frame, seed: variant.seed,
         roof, cols: variant.cols, use, toRoad, name, roofTex: palette.roofTex,
       }),
-    };
+    });
   }
 
   const w = 0.34, ph = h * 0.5;
-  return {
+  const fp = square(x, z, w);
+  return modelStander({
     key: `object:${id}`,
-    at: [x, z, h / 2],
-    fp: [[x - w, z - w], [x + w, z - w], [x + w, z + w], [x - w, z + w]],
+    fp,
     z1: ph,
-    build: () => placeholderMarkup({ x0: x - w, y0: z - w, x1: x + w, y1: z + w, h: ph }),
-  };
+    shadow: groundShadow(fp, ph),
+    record: (sketch) => placeholderSketch(sketch, { x0: x - w, y0: z - w, x1: x + w, y1: z + w, h: ph }),
+  });
 }

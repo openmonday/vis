@@ -1,11 +1,12 @@
-// Widths are the full printed stroke, including ink and any curb, in world units.
+// The road rule table: the surface of a transition road, from the Object types on its two sides. A road with a region
+// on one side only (a quay, the outer road) takes that region's type on both sides; a park path is always gravel.
 const ROAD_RULES = new Map([
-  ['building:building', Object.freeze({ type: 'asphalt', width: 1.36 })],
-  ['building:tree', Object.freeze({ type: 'brick', width: 1.12 })],
-  ['tree:tree', Object.freeze({ type: 'earth', width: 0.82 })],
+  ['building:building', 'asphalt'],
+  ['building:tree', 'brick'],
+  ['tree:tree', 'earth'],
 ]);
-const DEFAULT_ROAD = Object.freeze({ type: 'gravel', width: 0.70 });
+const DEFAULT_ROAD = 'gravel';
 
-export function roadRule(a, b) {
-  return ROAD_RULES.get([a, b].sort().join(':')) ?? DEFAULT_ROAD;
+export function roadRule(a, b = a) {
+  return ROAD_RULES.get([a ?? b, b ?? a].sort().join(':')) ?? DEFAULT_ROAD;
 }

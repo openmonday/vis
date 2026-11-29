@@ -3,7 +3,7 @@
    that lie on those faces: windows, shutters, wheel arches, tyres, lights, plates. A paint only turns and projects it.
    Ported from the pocket-city kit (PolyForm Noncommercial 1.0.0, April Zhu); see NOTICE.md. */
 import {
-  CAM_K, avg, dot, line, mix, shape, sub, tone, vis,
+  avg, dot, mix, sub, tone, vis,
 } from '../../app/projection.js';
 
 // Every dimension below is in metres; M turns a metre into a world unit, so a car stands in proportion to a building.
@@ -76,7 +76,7 @@ export function makeCar(type, { plate = '#f2f2ee', frontPlate = plate, sign = nu
   for (const [key, value] of Object.entries(raw)) T[key] = Array.isArray(value) ? value : value * scale;
   const { L, W, H, belt, nose, tail, r, zb } = T, hw = W / 2;
   const xN = L / 2, xT = -L / 2, xC = xN - T.hood, xRF = xC - T.ws, xRR = xRF - T.roof, xRG = xRR - T.rg;
-  const s = scale / M; // profile offsets below are written in metres
+  const s = scale; // the profile offsets below are written in metres: s turns them into world units
   const prof = [[xT + 0.1 * s, zb], [xN - 0.15 * s, zb], [xN, zb + 0.18 * s], [xN, nose - 0.1 * s], [xN - 0.18 * s, nose], [xC, belt], [xRG, belt], [xT + 0.08 * s, tail], [xT, tail - 0.12 * s], [xT, zb + 0.15 * s]];
   const side = (y) => prof.map(([x, z]) => [x, y, z]);
   const body = vLoft(side(hw), side(-hw), 'paint', 'paint', () => 'paint', 0);
@@ -137,39 +137,41 @@ const vClip = (pts, lo, hi, open) => {
   return r;
 };
 
-// drawVehicle(mesh, { c, d, z, mats, w }): c the centre on the road, d the unit heading, mats fills in named materials.
-export function drawVehicle(mesh, { c, d, z = 0, mats = {}, lo = -1e9, hi = 1e9, w = 0.45 }) {
+// drawVehicle(sketch, mesh, { c, d, z, mats, w }): records the car into a sketch for the current camera. c is the
+// centre on the road, d the unit heading, mats fills in named materials.
+export function drawVehicle(sketch, mesh, { c, d, z = 0, mats = {}, lo = -1e9, hi = 1e9, w = 0.45 }) {
   const MAT = { glass: V_GLASS, tyre: V_TYRE, hub: V_HUB, dark: V_DARK, arch: V_DARK, head: V_HEAD, tail: V_TAIL, ...mats };
   const W3 = (p) => [c[0] + d[0] * p[0] - d[1] * p[1], c[1] + d[1] * p[0] + d[0] * p[1], z + p[2]];
   const WN = (n) => [d[0] * n[0] - d[1] * n[1], d[1] * n[0] + d[0] * n[1], n[2]];
   const mat = (m) => (typeof m === 'string' ? MAT[m] : m);
   const sol = mesh.solids.map((S) => ({ S, dep: Math.hypot(...sub(W3(S.cen), [0, 0, 0])) })).sort((a, b) => a.S.layer - b.S.layer || a.dep - b.dep);
-  let svg = '';
   for (const { S } of sol) {
     for (const F of S.faces) {
       const n = WN(F.n);
       if (!vis(n)) continue;
       const q = vClip(F.pts, lo, hi);
-      if (q.length > 2) svg += shape(q.map(W3), tone(n, mat(F.m)), w);
+      if (q.length > 2) sketch.shape(q.map(W3), tone(n, mat(F.m)), w);
     }
     for (const D of S.det) {
       const n = WN(D.n);
       if (!D.both && !vis(n)) continue;
       const q = vClip(D.pts, lo, hi, D.line);
       if (q.length < 2) continue;
-      if (D.line) svg += line(q.map(W3), w * 0.7);
-      else if (q.length > 2) svg += shape(q.map(W3), tone(vis(n) ? n : n.map((v) => -v), mat(D.m)), w * 0.7);
+      if (D.line) sketch.line(q.map(W3), w * 0.7);
+      else if (q.length > 2) sketch.shape(q.map(W3), tone(vis(n) ? n : n.map((v) => -v), mat(D.m)), w * 0.7);
     }
   }
-  return svg;
 }
 
-// One car on the road: the mesh, its paint, and the footprint the painter orders it by.
-export function carDraw({ p, d, heading, mesh, paint }) {
+// The footprint of a car standing at p with heading d, which the painter orders it by.
+export function carFootprint({ p, d, mesh }) {
   const n = [-d[1], d[0]], hl = mesh.L / 2, hw = mesh.W / 2;
-  const svg = drawVehicle(mesh, { c: p, d, z: 0, mats: { paint: vMat(paint) }, w: 0.5 });
-  const fp = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [
+  return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [
     p[0] + d[0] * hl * a + n[0] * hw * b, p[1] + d[1] * hl * a + n[1] * hw * b,
   ]);
-  return { fp, z1: mesh.H, svg, heading };
+}
+
+// One car on the road, recorded into a sketch: the mesh in its paint.
+export function carDraw(sketch, { p, d, mesh, paint }) {
+  drawVehicle(sketch, mesh, { c: p, d, z: 0, mats: { paint: vMat(paint) }, w: 0.5 });
 }
