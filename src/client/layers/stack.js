@@ -1,9 +1,11 @@
 import { buildBase } from './base.js';
+import { buildBoundaries } from './boundaries.js';
 
 // Draw order is build order. Each builder after base receives the previous result and a lookup of
 // lower results (for example, a ground builder can read both Objects and their boundaries).
 const LAYERS = [
   { id: 'base', build: buildBase },
+  { id: 'boundaries', build: buildBoundaries },
 ];
 const ORDER = LAYERS.map(({ id }) => id);
 const MODES = { 'up-to': 'Up to', only: 'Only' };

@@ -36,8 +36,21 @@ function drawBase({ points, centroids, cells }) {
   return group;
 }
 
+function drawBoundaries({ outlines }) {
+  const group = new THREE.Group();
+  const material = new THREE.LineBasicMaterial({ color: '#285c64', toneMapped: false });
+  for (const { label, polygon } of outlines) {
+    if (polygon.length < 3) continue;
+    const geometry = new THREE.BufferGeometry().setFromPoints(polygon.map(({ x, z }) => new THREE.Vector3(x, 0.05, z)));
+    const boundary = new THREE.LineLoop(geometry, material);
+    boundary.name = `outline:${label}`;
+    group.add(boundary);
+  }
+  return group;
+}
+
 // Explanatory layers don't need the paper lens; textured drawers can opt in to it.
-const DRAWERS = { base: { draw: drawBase } };
+const DRAWERS = { base: { draw: drawBase }, boundaries: { draw: drawBoundaries } };
 
 export function usesPaperRig(visible) {
   return visible.some((id) => DRAWERS[id]?.paper);
