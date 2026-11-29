@@ -1,81 +1,32 @@
 // The world: one record per session, and the three.js objects built from the records.
-// describeWorld is pure (no DOM, no three.js) and is what the tests check. buildWorld only turns records into meshes.
+// The legacy Object view uses the base layer’s layout, then adds the details of each Object.
 import * as THREE from 'three';
 import { makeCard } from './paper/paperkit-3d.js';
 import { buildObject } from './object/forms.js';
-import { dateRange, detailFor, heightFor, typeFor } from './object/details.js';
+import { dateRange, detailFor } from './object/details.js';
 import { themeStyle } from './object/style.js';
-import { arrangeRegions, DEFAULT_METHOD, regionRadius } from './layout/arrange.js';
-import { footprintOf, areaOf } from './layout/footprint.js';
-import { DEFAULT_PLACEMENT, placeObjects } from './layout/object-placement.js';
+import { buildBase, groundBounds as baseGroundBounds } from './layers/base.js';
 
-// World units of ground past the outermost position, so the ground's edges are out of frame at the default view.
-export const GROUND_MARGIN = 4;
+export { GROUND_MARGIN } from './layers/base.js';
 
-// Pure. Lays out the world and returns { regions, records }.
-// regions: [{ label, count, x, z, radius }], one per theme, with its circle on the ground.
-// records: one per session: { id, type, error, style, height, shade, position, problem }.
-// The regions are arranged by the given method (arrange.js). The Objects are placed by the given placement method
-// (object-placement.js). position is null, and problem says why, when an Object could not be placed.
-// type is null and error says why when the theme has no usable Object type (typeFor).
-export function describeWorld(summaries, mapping, method = DEFAULT_METHOD, placement = DEFAULT_PLACEMENT) {
-  const byTheme = new Map();
-  for (const s of summaries) {
-    if (!byTheme.has(s.theme)) byTheme.set(s.theme, []);
-    byTheme.get(s.theme).push(s);
-  }
-  const labels = [...byTheme.keys()].sort();
-
-  // Each Object's footprint comes from its type, height and ID. A region's area is the summed footprint of its Objects.
-  const footprints = new Map();
-  for (const s of summaries) {
-    const { type } = typeFor(s.theme, mapping);
-    footprints.set(s.id, footprintOf(type, heightFor(s.impact), s.id));
-  }
-  const inputs = labels.map((label) => {
-    const sessions = byTheme.get(label);
-    const area = sessions.reduce((sum, s) => sum + areaOf(footprints.get(s.id)), 0);
-    return { label, count: sessions.length, area };
+// Pure. Adapt the base layout to the legacy Object view’s { regions, records } shape.
+export function describeWorld(summaries, mapping, method, placement) {
+  const { points, centroids: regions } = buildBase(summaries, mapping, method, placement);
+  const datesByTheme = new Map(regions.map(({ label }) => [label, []]));
+  for (const { theme, date } of points) datesByTheme.get(theme).push(date);
+  const themeDetails = new Map(regions.map(({ label }) => [label, {
+    range: dateRange(datesByTheme.get(label)), style: themeStyle(label),
+  }]));
+  const records = points.map(({ id, date, tier, theme, type, error, x, z, problem }) => {
+    const { range, style } = themeDetails.get(theme);
+    const { height, shade } = detailFor({ date, impact: tier }, range);
+    return { id, type, error, style, height, shade, position: x === null ? null : { x, z }, problem };
   });
-  const centres = arrangeRegions(inputs, method);
-  const regions = inputs.map(({ label, count, area }) => ({
-    label, count, x: centres.get(label).x, z: centres.get(label).z, radius: regionRadius(area),
-  }));
-  const regionMap = new Map(regions.map((r) => [r.label, r]));
-
-  const { positions, problems } = placeObjects(placement, summaries, regionMap, footprints);
-  const problemOf = new Map(problems.map((p) => [p.id, p.problem]));
-
-  const records = [];
-  for (const label of labels) {
-    const sessions = byTheme.get(label);
-    const range = dateRange(sessions.map((s) => s.date));
-    const style = themeStyle(label);
-    const { type, error } = typeFor(label, mapping);
-    for (const s of sessions) {
-      const { height, shade } = detailFor(s, range);
-      records.push({
-        id: s.id, type, error, style, height, shade,
-        position: positions.get(s.id) ?? null,
-        problem: problemOf.get(s.id) ?? null,
-      });
-    }
-  }
   return { regions, records };
 }
 
-// Pure. The ground's edges: the extent of the placed Objects and the region circles, plus GROUND_MARGIN.
-// With nothing to show, a square around the origin.
 export function groundBounds(records, regions = []) {
-  const placed = records.filter((r) => r.position);
-  const xs = [...placed.map((r) => r.position.x), ...regions.flatMap((r) => [r.x - r.radius, r.x + r.radius])];
-  const zs = [...placed.map((r) => r.position.z), ...regions.flatMap((r) => [r.z - r.radius, r.z + r.radius])];
-  return {
-    minX: Math.min(0, ...xs) - GROUND_MARGIN,
-    maxX: Math.max(0, ...xs) + GROUND_MARGIN,
-    minZ: Math.min(0, ...zs) - GROUND_MARGIN,
-    maxZ: Math.max(0, ...zs) + GROUND_MARGIN,
-  };
+  return baseGroundBounds(records.flatMap(({ position }) => position ? [position] : []), regions);
 }
 
 // The printed ground, laid flat. Its points are in the card's own plane, where local y becomes world -z

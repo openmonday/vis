@@ -1,18 +1,23 @@
-// The world page: reads the session summaries and the mapping file, draws one Object per session on a printed
-// ground, and lists what could not be used. Read-only. It calls no AI model.
-// The panel has two switches: the theme region arrangement method (layout/arrange.js) and the Object placement
-// method inside the regions (layout/object-placement.js). Switching rebuilds the world from the same summaries.
+// The world page: reads the session summaries and mapping file, shows the selected layers or the legacy
+// Object view, and lists what could not be used. Read-only. It calls no AI model.
 import * as THREE from 'three';
 import { readWorldData } from './data/summaries.js';
 import { buildWorld, describeWorld, GROUND_MARGIN, groundBounds } from './world.js';
 import { makeRig } from './scene/rig.js';
 import { DEFAULT_METHOD, METHOD_NAMES } from './layout/arrange.js';
 import { DEFAULT_PLACEMENT, PLACEMENT_NAMES } from './layout/object-placement.js';
+import { buildLayers, DEFAULT_LAYER_CHOICE, LAYER_CHOICES, visibleLayers } from './layers/stack.js';
+import { drawLayer, usesPaperRig } from './render/layers.js';
 
 const $ = (id) => document.getElementById(id);
 const FOV = 26;      // degrees, vertical; as in the preview
 const EYE_HEIGHT = 1.1;
 const PAD = 2;       // world units around the Objects when the camera first frames them
+const OBJECT_VIEW = 'object-view';
+const VIEW_NAMES = [...LAYER_CHOICES.map(({ value }) => value), OBJECT_VIEW];
+const VIEW_LABELS = Object.fromEntries([
+  ...LAYER_CHOICES.map(({ value, label }) => [value, label]), [OBJECT_VIEW, 'Object view'],
+]);
 
 // The names shown in the switch. Method A (even circle) is reserved and not listed.
 const METHOD_LABELS = {
@@ -30,7 +35,7 @@ const PLACEMENT_LABELS = {
   rejection: 'rejection sampling',
 };
 
-const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
 document.body.appendChild(renderer.domElement);
@@ -59,18 +64,33 @@ function framingDistance(halfWidth, halfHeight) {
   return Math.max(halfWidth / tanH, halfHeight / tanV) * 1.2;
 }
 
-// Frames the records: sets the orbit target and distance and the camera's depth range. Returns the centre and the
-// radius of the world, for the rig's lights and shadow.
-function frameWorld({ regions, records }) {
-  // The ground reaches past the Objects and the region circles by its margin. The camera frames the content
-  // itself, so the ground's edges fall outside the first view.
-  const bounds = groundBounds(records, regions);
+// Distance that fits every corner of the ground in the current orbit direction, including perspective depth.
+function extentDistance({ minX, maxX, minZ, maxZ }) {
+  const tanV = Math.tan(THREE.MathUtils.degToRad(FOV) / 2);
+  const tanH = tanV * camera.aspect;
+  placeCamera();
+  const inverseRotation = camera.quaternion.clone().invert();
+  const corners = [minX, maxX].flatMap((x) => [minZ, maxZ].map((z) => new THREE.Vector3(x, 0, z)));
+  return Math.max(...corners.map((corner) => {
+    corner.sub(target).applyQuaternion(inverseRotation);
+    return corner.z + Math.max(Math.abs(corner.x) / tanH, Math.abs(corner.y) / tanV);
+  })) * 1.15;
+}
+
+// Frame the selected view. The legacy Object view frames content and leaves its ground edges out of view;
+// the layers include the ground edges because they bound the visible Voronoi polygons.
+function frameWorld(bounds, records = null) {
   const centre = new THREE.Vector3((bounds.minX + bounds.maxX) / 2, 0, (bounds.minZ + bounds.maxZ) / 2);
   const radius = Math.max(bounds.maxX - bounds.minX, bounds.maxZ - bounds.minZ) / 2;
-  const halfWidth = Math.max(PAD, (bounds.maxX - bounds.minX) / 2 - GROUND_MARGIN) + PAD;
-  const tallest = records.reduce((h, r) => Math.max(h, r.height), 0);
-  target.set(centre.x, EYE_HEIGHT, centre.z);
-  dist = framingDistance(halfWidth, tallest / 2 + PAD);
+  if (records) {
+    const halfWidth = Math.max(PAD, (bounds.maxX - bounds.minX) / 2 - GROUND_MARGIN) + PAD;
+    const tallest = records.reduce((h, r) => Math.max(h, r.height), 0);
+    target.set(centre.x, EYE_HEIGHT, centre.z);
+    dist = framingDistance(halfWidth, tallest / 2 + PAD);
+  } else {
+    target.copy(centre);
+    dist = extentDistance(bounds);
+  }
   minDist = dist / 4;
   maxDist = dist * 3;
   // The lens reads the camera's depth range when it is made, so it is set first.
@@ -132,23 +152,41 @@ async function main() {
   const { summaries, mapping, warnings } = await readWorldData();
   const rig = makeRig(renderer, scene, camera);
   let world = null;
+  let paperView = false;
 
-  // Builds the world for one pair of methods, replacing the one on the page.
-  let current = { method: DEFAULT_METHOD, placement: DEFAULT_PLACEMENT };
-  function show({ method = current.method, placement = current.placement } = {}) {
-    current = { method, placement };
-    const layout = describeWorld(summaries, mapping, method, placement);
-    const { records } = layout;
-    const { centre, radius } = frameWorld(layout);
-    rig.frame(centre, radius);
+  // Rebuild the selected view with the same summaries, replacing the one on the page.
+  let current = { method: DEFAULT_METHOD, placement: DEFAULT_PLACEMENT, view: DEFAULT_LAYER_CHOICE };
+  function show({ method = current.method, placement = current.placement, view = current.view } = {}) {
+    current = { method, placement, view };
     if (world) {
       scene.remove(world);
       disposeWorld(world);
+      world = null;
     }
-    world = buildWorld(layout, rig);
-    scene.add(world);
 
-    const placed = records.filter((r) => r.position).length;
+    paperView = false;
+    let records = [], placed = 0;
+    if (summaries.length && view === OBJECT_VIEW) {
+      paperView = true;
+      const layout = describeWorld(summaries, mapping, method, placement);
+      records = layout.records;
+      placed = records.filter((r) => r.position).length;
+      const { centre, radius } = frameWorld(groundBounds(records, layout.regions), records);
+      rig.frame(centre, radius);
+      world = buildWorld(layout, rig);
+    } else if (summaries.length) {
+      const results = buildLayers(view, summaries, mapping, method, placement);
+      const visible = visibleLayers(view);
+      paperView = usesPaperRig(visible);
+      records = results.base.points;
+      placed = records.filter(({ x }) => x !== null).length;
+      const { centre, radius } = frameWorld(results.base.bounds);
+      rig.frame(centre, radius);
+      world = new THREE.Group();
+      for (const id of visible) world.add(drawLayer(id, results[id], rig, { results, visible }));
+    }
+    if (world) scene.add(world);
+
     const unplaced = records.length - placed;
     $('status').textContent = records.length === 0
       ? 'No sessions yet: the summaries folder is empty.'
@@ -157,6 +195,7 @@ async function main() {
   }
 
   show();
+  addSwitch('Layers', VIEW_NAMES, VIEW_LABELS, DEFAULT_LAYER_CHOICE, (view) => show({ view }));
   addSwitch('Region arrangement', METHOD_NAMES, METHOD_LABELS, DEFAULT_METHOD, (method) => show({ method }));
   addSwitch('Object placement', PLACEMENT_NAMES, PLACEMENT_LABELS, DEFAULT_PLACEMENT, (placement) => show({ placement }));
 
@@ -180,7 +219,10 @@ async function main() {
     placeCamera();
     e.preventDefault();
   }, { passive: false });
-  renderer.setAnimationLoop(() => rig.render());
+  renderer.setAnimationLoop(() => {
+    if (paperView) rig.render();
+    else renderer.render(scene, camera);
+  });
 }
 
 main().catch((err) => {

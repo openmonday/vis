@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { describeWorld, GROUND_MARGIN, groundBounds } from '../../src/client/world.js';
-import { METHOD_NAMES } from '../../src/client/layout/arrange.js';
+import { buildBase } from '../../src/client/layers/base.js';
 import { heightFor } from '../../src/client/object/details.js';
-import { themeStyle } from '../../src/client/object/style.js';
 
 // The records of describeWorld. The regions are checked in the tests that need them.
 const recordsOf = (...args) => describeWorld(...args).records;
@@ -60,18 +59,12 @@ describe('describeWorld', () => {
     expect(records.find((r) => r.id === 't-2').shade).toBe(1);
   });
 
-  it('puts sessions of one theme in one region, and the regions do not overlap', () => {
-    const records = recordsOf(summaries, mapping);
-    const extent = new Map();
-    for (const r of records) {
-      const key = JSON.stringify(themeStyle(themeOf(r.id)));
-      const e = extent.get(key) ?? { min: Infinity, max: -Infinity };
-      e.min = Math.min(e.min, r.position.x);
-      e.max = Math.max(e.max, r.position.x);
-      extent.set(key, e);
-    }
-    const spans = [...extent.values()].sort((a, b) => a.min - b.min);
-    for (let i = 1; i < spans.length; i++) expect(spans[i].min).toBeGreaterThan(spans[i - 1].max);
+  it('adapts the base regions, positions and problems without changing placements', () => {
+    const { points, centroids } = buildBase(summaries, mapping, 'force', 'lot-grid');
+    const { regions, records } = describeWorld(summaries, mapping, 'force', 'lot-grid');
+    expect(regions).toEqual(centroids);
+    expect(records.map(({ id, position, problem }) => ({ id, position, problem })))
+      .toEqual(points.map(({ id, x, z, problem }) => ({ id, position: x === null ? null : { x, z }, problem })));
   });
 
   it('gives the same records for the same input, on every run', () => {
@@ -81,34 +74,7 @@ describe('describeWorld', () => {
   it('gives no records for an empty folder', () => {
     expect(describeWorld([], mapping)).toEqual({ regions: [], records: [] });
   });
-
-  it('gives one region per theme, with its circle from the summed footprints', () => {
-    const { regions } = describeWorld(summaries, mapping);
-    expect(regions.map((r) => r.label)).toEqual(['Orchard', 'Planning', 'Tooling', 'Writing']);
-    const tooling = regions.find((r) => r.label === 'Tooling');
-    expect(tooling.count).toBe(2);
-    expect(tooling.radius).toBeGreaterThan(0);
-  });
-
-  it('gives every Object inside its own region circle under the non-line placements', () => {
-    for (const placement of ['lot-grid', 'object-force', 'rejection']) {
-      const { regions, records } = describeWorld(summaries, mapping, 'line', placement);
-      const byLabel = new Map(regions.map((r) => [r.label, r]));
-      for (const r of records) {
-        if (!r.position) continue;
-        const region = byLabel.get(summaries.find((s) => s.id === r.id).theme);
-        const d = Math.hypot(r.position.x - region.x, r.position.z - region.z);
-        expect(d, `${placement} ${r.id}`).toBeLessThanOrEqual(region.radius);
-      }
-    }
-  });
-
 });
-
-// The theme of a session in the fixture, for the region test.
-function themeOf(id) {
-  return summaries.find((s) => s.id === id).theme;
-}
 
 describe('groundBounds', () => {
   it('covers every position with the margin', () => {
@@ -126,40 +92,5 @@ describe('groundBounds', () => {
     expect(groundBounds([])).toEqual({
       minX: -GROUND_MARGIN, maxX: GROUND_MARGIN, minZ: -GROUND_MARGIN, maxZ: GROUND_MARGIN,
     });
-  });
-});
-
-describe('describeWorld arrangement method', () => {
-  const positionsOf = (records) => records.map((r) => [r.id, r.position]).sort(([a], [b]) => (a < b ? -1 : 1));
-
-  it('uses the line arrangement when no method is given', () => {
-    expect(positionsOf(recordsOf(summaries, mapping))).toEqual(positionsOf(recordsOf(summaries, mapping, 'line')));
-  });
-
-  it('gives every session a position under every method', () => {
-    for (const method of METHOD_NAMES) {
-      const records = recordsOf(summaries, mapping, method);
-      expect(records.length, method).toBe(summaries.length);
-      for (const r of records) expect(Number.isFinite(r.position.x) && Number.isFinite(r.position.z), method).toBe(true);
-    }
-  });
-
-  it('changes only the positions when the method changes, not the type, height or style', () => {
-    const line = recordsOf(summaries, mapping, 'line');
-    for (const method of ['force', 'hash-slots', 'sampling']) {
-      const other = recordsOf(summaries, mapping, method);
-      for (let i = 0; i < line.length; i++) {
-        const a = line.find((r) => r.id === other[i].id);
-        expect({ ...other[i], position: null }).toEqual({ ...a, position: null });
-      }
-    }
-  });
-
-  it('rejects an unknown method', () => {
-    expect(() => recordsOf(summaries, mapping, 'circle')).toThrow(/unknown arrangement method/);
-  });
-
-  it('rejects an unknown placement method', () => {
-    expect(() => recordsOf(summaries, mapping, 'line', 'spiral')).toThrow(/unknown placement method/);
   });
 });
