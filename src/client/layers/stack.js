@@ -1,6 +1,13 @@
 import { buildBase } from './base.js';
 import { buildBoundaries } from './boundaries.js';
+import { buildGround } from './ground.js';
 import { buildObjects } from './objects.js';
+
+function groundFromObjects(objects, { base, boundaries }) {
+  // Objects describe appearance and placement; theme labels remain on the base points.
+  const themes = new Map(base.points.map(({ id, theme }) => [id, theme]));
+  return buildGround(objects.map(({ id, type }) => ({ theme: themes.get(id), type })), boundaries);
+}
 
 // Draw order is build order. Each builder after base receives the previous result and a lookup of
 // lower results (for example, a ground builder can read both Objects and their boundaries).
@@ -8,6 +15,7 @@ const LAYERS = [
   { id: 'base', build: buildBase },
   { id: 'boundaries', build: buildBoundaries },
   { id: 'objects', build: buildObjects },
+  { id: 'ground', build: groundFromObjects },
 ];
 const ORDER = LAYERS.map(({ id }) => id);
 const MODES = { 'up-to': 'Up to', only: 'Only' };

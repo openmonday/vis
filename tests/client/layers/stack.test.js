@@ -13,9 +13,11 @@ describe('the layer switcher', () => {
       { value: 'up-to:base', label: 'Up to base' },
       { value: 'up-to:boundaries', label: 'Up to boundaries' },
       { value: 'up-to:objects', label: 'Up to objects' },
+      { value: 'up-to:ground', label: 'Up to ground' },
       { value: 'only:base', label: 'Only base' },
       { value: 'only:boundaries', label: 'Only boundaries' },
       { value: 'only:objects', label: 'Only objects' },
+      { value: 'only:ground', label: 'Only ground' },
     ]);
     expect(visibleLayers(DEFAULT_LAYER_CHOICE)).toEqual(['base']);
     expect(visibleLayers('only:base')).toEqual(['base']);
@@ -26,6 +28,8 @@ describe('the layer switcher', () => {
     expect(visibleLayers('only:boundaries')).toEqual(['boundaries']);
     expect(visibleLayers('up-to:objects')).toEqual(['base', 'boundaries', 'objects']);
     expect(visibleLayers('only:objects')).toEqual(['objects']);
+    expect(visibleLayers('up-to:ground')).toEqual(['base', 'boundaries', 'objects', 'ground']);
+    expect(visibleLayers('only:ground')).toEqual(['ground']);
   });
 
   it('rejects an unknown mode or layer explicitly', () => {
@@ -55,5 +59,20 @@ describe('buildLayers', () => {
     const [{ id, x, z }] = lower.base.points;
     expect(only).toMatchObject({ ...lower, objects: [{ id, x, z, type: 'tree' }] });
     expect(buildLayers('up-to:objects', ...args)).toEqual(only);
+  });
+
+  it('joins Object types to the corresponding themes in both Ground views without changing lower layers', () => {
+    const args = [[...summaries, { ...summaries[0], id: 'studio', theme: 'Studio' }], {
+      types: ['tree', 'building'], themes: { Writing: 'tree', Studio: 'building' },
+    }, 'hash-slots', 'lot-grid'];
+    const lower = buildLayers('up-to:objects', ...args);
+    const { ground, ...prerequisites } = buildLayers('only:ground', ...args);
+
+    expect(prerequisites).toEqual(lower);
+    expect(new Set(ground.regionColours.keys())).toEqual(new Set(['Writing', 'Studio']));
+    expect(ground.roads).toHaveLength(1);
+    expect(ground.roads[0]).toMatchObject({ type: 'brick' });
+    expect(ground.roads[0].edge).toBe(prerequisites.boundaries.edges[0]);
+    expect(buildLayers('up-to:ground', ...args)).toEqual({ ...lower, ground });
   });
 });

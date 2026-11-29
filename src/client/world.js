@@ -1,12 +1,19 @@
 import { makeCard } from './paper/paperkit-3d.js';
 
-// The printed ground, laid flat. Its points are in the card's own plane, where local y becomes world -z
-// after the -90 degree turn about x. The points run counter-clockwise, as the preview's ground does.
-export function buildGround({ minX, maxX, minZ, maxZ }, paper) {
+// The printed base card, laid flat. In its print coordinates, local y becomes world -z.
+export function buildBaseCard({ minX, maxX, minZ, maxZ }, paper, paint) {
   const pts = [[minX, -maxZ], [maxX, -maxZ], [maxX, -minZ], [minX, -minZ]];
-  const ground = makeCard(pts, {
-    paper, thickness: 0.02, edgeWidth: 0, back: null, folds: ['bottom'], paint: (P) => P.fill('#ece5d2'),
+  const plainThickness = 0.02;
+  const thickness = paint ? 0.28 : plainThickness;
+  const card = makeCard(pts, {
+    paper, thickness, edgeWidth: 0, back: null, folds: ['bottom'],
+    paint: (P) => {
+      P.fill('#ece5d2');
+      paint?.(P);
+    },
   });
-  ground.rotation.x = -Math.PI / 2;
-  return ground;
+  card.rotation.x = -Math.PI / 2;
+  // Thicken the printed terrain downwards without changing the surface where Objects stand.
+  card.position.y = (plainThickness - thickness) / 2;
+  return card;
 }

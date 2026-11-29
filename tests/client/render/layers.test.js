@@ -1,5 +1,24 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { Group } from 'three';
 import { drawLayer, usesPaperRig } from '../../../src/client/render/layers.js';
+import { makeCard } from '../../../src/client/paper/paperkit-3d.js';
+
+vi.mock('../../../src/client/paper/paperkit-3d.js', () => ({ makeCard: vi.fn(() => new Group()) }));
+
+const outline = {
+  label: 'Writing', polygon: [{ x: 0, z: 0 }, { x: 3, z: 1 }, { x: 2, z: 5 }],
+};
+const results = {
+  base: {
+    points: [{ id: 'session', x: 1, z: 1, tier: 1, colour: '#888888' }],
+    centroids: [{ label: 'Writing', x: 2, z: 2 }],
+    cells: [outline],
+    bounds: { minX: 0, maxX: 3, minZ: 0, maxZ: 5 },
+  },
+  boundaries: { outlines: [outline] },
+  objects: [],
+  ground: { regionColours: new Map([['Writing', '#dad9b7']]), roads: [] },
+};
 
 describe('layer render dispatch', () => {
   it('keeps the explanatory base and an empty scene out of the paper lens', () => {
@@ -16,14 +35,44 @@ describe('layer render dispatch', () => {
   });
 
   it('draws each boundaries outline as a flat, closed line loop', () => {
-    const { children } = drawLayer('boundaries', {
-      outlines: [{ label: 'Writing', polygon: [{ x: 0, z: 0 }, { x: 3, z: 1 }, { x: 2, z: 5 }] }],
-    }, {});
+    const { children } = drawLayer('boundaries', results.boundaries, {});
     expect(children).toHaveLength(1);
     const [loop] = children;
     expect(loop).toMatchObject({ isLineLoop: true, name: 'outline:Writing' });
     expect(loop.material.toneMapped).toBe(false);
     const positions = loop.geometry.getAttribute('position');
     expect([positions.getX(1), positions.getZ(1), positions.count]).toEqual([3, 1, 3]);
+  });
+
+  it.each([
+    ['objects'],
+    ['ground'],
+    ['base', 'boundaries', 'objects', 'ground'],
+  ].map((visible) => ({ visible })))('prints one bottom card for $visible', ({ visible }) => {
+    const paper = { fixture: 'rig paper' };
+    vi.mocked(makeCard).mockClear();
+    expect(usesPaperRig(visible)).toBe(true);
+    const world = new Group();
+    for (const id of visible) world.add(drawLayer(id, results[id], { paper }, { results, visible }));
+    expect(makeCard).toHaveBeenCalledExactlyOnceWith(expect.any(Array), expect.objectContaining({ paper }));
+    const [card] = vi.mocked(makeCard).mock.results;
+    const firstNonEmpty = world.children.find((group) => group.children.length);
+    expect(firstNonEmpty.children[0]).toBe(card.value);
+
+    const painter = { fill: vi.fn(), draw: vi.fn() };
+    const [, { paint }] = vi.mocked(makeCard).mock.lastCall;
+    paint(painter);
+    expect(painter.fill).toHaveBeenCalledOnce();
+    expect(painter.draw).toHaveBeenCalledTimes(visible.includes('ground') ? 1 : 0);
+  });
+
+  it('replaces guides only while Ground is visible', () => {
+    const diagnostic = { results, visible: ['base', 'boundaries', 'objects'] };
+    const terrain = { results, visible: [...diagnostic.visible, 'ground'] };
+    expect(drawLayer('base', results.base, {}, diagnostic).children.map(({ name }) => name))
+      .toEqual(['voronoi:Writing', 'point:session', 'centroid:Writing']);
+    expect(drawLayer('boundaries', results.boundaries, {}, diagnostic).children).toHaveLength(1);
+    expect(drawLayer('base', results.base, {}, terrain).children).toHaveLength(0);
+    expect(drawLayer('boundaries', results.boundaries, {}, terrain).children).toHaveLength(0);
   });
 });
