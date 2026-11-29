@@ -1,41 +1,24 @@
-import { describe, expect, it, vi } from 'vitest';
-import { Group } from 'three';
-import { buildObject } from '../../../../src/client/layers/objects/forms/index.js';
+import { describe, expect, it } from 'vitest';
+import { setViewport } from '../../../../src/client/app/projection.js';
+import { paintObjects } from '../../../../src/client/layers/objects/render.js';
 import { themeStyle } from '../../../../src/client/world/style.js';
-import { drawLayer, usesPaperRig } from '../../../../src/client/layers/dispatch.js';
 
-vi.mock(import('../../../../src/client/layers/objects/forms/index.js'), async (importOriginal) => ({
-  ...await importOriginal(), buildObject: vi.fn(),
-}));
-vi.mock('../../../../src/client/paper/paperkit-3d.js', () => ({ makeCard: () => new Group() }));
+const style = themeStyle('Writing');
+const bounds = { minX: -8, maxX: 8, minZ: -8, maxZ: 8 };
+setViewport({ width: 1200, height: 800, dpr: 2, yaw: -35, pitch: 33, target: [0, 0], bounds, zoom: 1 });
 
 describe('Objects layer drawing', () => {
-  it('opts into the paper rig in either mode', () => {
-    expect(usesPaperRig(['base', 'boundaries', 'objects'])).toBe(true);
-    expect(usesPaperRig(['objects'])).toBe(true);
-  });
-
-  it('forwards the Object parameters and draws only placed records, including the placeholder', () => {
-    const paper = { fixture: 'rig paper' };
-    const style = themeStyle('Writing');
-    const placed = new Group();
-    const placeholder = new Group();
-    vi.mocked(buildObject).mockReturnValueOnce(placed).mockReturnValueOnce(placeholder);
-    const group = drawLayer('objects', [
+  it('draws one Object per placed record and skips the ones that were not placed', () => {
+    const parts = paintObjects([
       { id: 'placed', type: 'tree', style, height: 1.8, shade: 0.25, x: 0, z: 3 },
       { id: 'unplaced', type: 'tree', style, height: 2.6, shade: 0, x: null, z: null },
       { id: 'placeholder', type: null, style, height: 1.4, shade: 0.5, x: -2, z: 0 },
-    ], { paper }, {
-      results: { base: { bounds: { minX: -6, maxX: 4, minZ: -4, maxZ: 7 } } },
-      visible: ['objects'],
-    });
-    expect(buildObject.mock.calls).toEqual([
-      ['tree', style, 'placed', 1.8, 0.25, { paper }],
-      [null, style, 'placeholder', 1.4, 0.5, { paper }],
     ]);
-    expect(placed.parent).toBe(group);
-    expect(placed.position.toArray()).toEqual([0, 0, 3]);
-    expect(placeholder.parent).toBe(group);
-    expect(placeholder.position.toArray()).toEqual([-2, 0, 0]);
+    expect(parts.map((part) => part.key)).toEqual(['object:placed', 'object:placeholder']);
+    for (const part of parts) expect(typeof part.build).toBe('function');
+  });
+
+  it('refuses an unknown Object style instead of drawing nothing', () => {
+    expect(() => paintObjects([], 'nope')).toThrow(/unknown Object style/);
   });
 });

@@ -1,36 +1,44 @@
-// Draws layer L0: the sessions as points, the theme centroids and the straight Voronoi cells.
-import * as THREE from 'three';
+// Draws layer L0: the sessions as points, the theme centroids, the straight Voronoi cells and the selected
+// containment shape of each theme region.
+import { CAM_K, INK, PALS, P, f, pd } from '../../app/projection.js';
+import { containmentBounds, DEFAULT_CONTAINMENT } from './containment.js';
 import { POINT_RADII } from './model.js';
 
-function marker({ x, z }, y, radius, colour) {
-  const mesh = new THREE.Mesh(
-    new THREE.CircleGeometry(radius, 24),
-    new THREE.MeshBasicMaterial({ color: colour, toneMapped: false }),
-  );
-  mesh.rotation.x = -Math.PI / 2;
-  mesh.position.set(x, y, z);
-  return mesh;
+const CIRCLE_STEPS = 72; // enough that the projected circle reads as a curve, not a polygon
+
+// The containment shape as a ground polygon, so one projection draws either shape.
+function outlineOf(centroid, containment) {
+  if (containment === 'box') {
+    const { minX, maxX, minZ, maxZ } = containmentBounds(centroid, containment);
+    return [{ x: minX, z: minZ }, { x: maxX, z: minZ }, { x: maxX, z: maxZ }, { x: minX, z: maxZ }];
+  }
+  const ring = [];
+  for (let i = 0; i < CIRCLE_STEPS; i++) {
+    const angle = (i / CIRCLE_STEPS) * 2 * Math.PI;
+    ring.push({ x: centroid.x + centroid.radius * Math.cos(angle), z: centroid.z + centroid.radius * Math.sin(angle) });
+  }
+  return ring;
 }
 
-export function drawBase(group, { points, centroids, cells }) {
-  const boundaryMaterial = new THREE.LineBasicMaterial({ color: '#786c58', toneMapped: false });
-  for (const { label, polygon } of cells) {
+export function paintBase({ points, centroids, cells, containment = DEFAULT_CONTAINMENT }) {
+  let svg = '';
+  for (const { polygon } of cells) {
     if (polygon.length < 3) continue;
-    const geometry = new THREE.BufferGeometry().setFromPoints(polygon.map(({ x, z }) => new THREE.Vector3(x, 0.04, z)));
-    const boundary = new THREE.LineLoop(geometry, boundaryMaterial);
-    boundary.name = `voronoi:${label}`;
-    group.add(boundary);
-  }
-  for (const point of points) {
-    if (point.x === null) continue;
-    const mesh = marker(point, 0.06, POINT_RADII[point.tier - 1], point.colour);
-    mesh.name = `point:${point.id}`;
-    group.add(mesh);
+    svg += `<path d="${pd(polygon.map(({ x, z }) => [x, z, 0.02]))}" fill="none" stroke="${INK}"`
+      + ' stroke-opacity=".22" style="stroke-width:1" stroke-dasharray="6 5"/>';
   }
   for (const centroid of centroids) {
-    // A smaller red marker stays distinguishable when it shares a single session's location.
-    const mesh = marker(centroid, 0.07, 0.21, '#c23135');
-    mesh.name = `centroid:${centroid.label}`;
-    group.add(mesh);
+    svg += `<path d="${pd(outlineOf(centroid, containment).map(({ x, z }) => [x, z, 0.02]))}" fill="none"`
+      + ` stroke="${INK}" stroke-opacity=".4" style="stroke-width:1.2" stroke-dasharray="3 4"/>`;
   }
+  for (const point of points) {
+    const [X, Y] = P(point.x, point.z, 0.02);
+    const r = POINT_RADII[point.tier - 1] * CAM_K;
+    svg += `<circle cx="${f(X)}" cy="${f(Y)}" r="${f(r)}" fill="${point.colour}" stroke="${INK}" stroke-width="1"/>`;
+  }
+  for (const centroid of centroids) {
+    const [X, Y] = P(centroid.x, centroid.z, 0.02);
+    svg += `<circle cx="${f(X)}" cy="${f(Y)}" r="${f(0.2 * CAM_K)}" fill="${PALS.tomato.m}" stroke="${INK}" stroke-width="1"/>`;
+  }
+  return svg;
 }

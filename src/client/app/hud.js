@@ -10,14 +10,13 @@ export function listInto(el, items) {
   }));
 }
 
-// Problems are shown as one line per cause, with the number of sessions it affects.
+// Problems are shown as one line per cause, with the number of sessions it affects. The layout has no placement
+// failures any more: every Object is placed, so only the mapping errors are left.
 export function describeProblems(warnings, records) {
   const lines = warnings.map((w) => `${w.source}: ${w.problem}`);
   const byCause = new Map();
   for (const r of records) {
-    for (const cause of [r.error, r.problem]) {
-      if (cause) byCause.set(cause, (byCause.get(cause) ?? 0) + 1);
-    }
+    if (r.error) byCause.set(r.error, (byCause.get(r.error) ?? 0) + 1);
   }
   for (const [cause, count] of byCause) lines.push(`${count} session${count === 1 ? '' : 's'}: ${cause}`);
   return lines;

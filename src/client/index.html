@@ -11,6 +11,8 @@
     #status { color: #6b5a3c; min-height: 1em; }
     #problems { color: #a02020; margin: 0; padding-left: 18px; }
     #problems:empty { display: none; }
+    canvas#world { position: fixed; inset: 0; display: block; touch-action: none; cursor: grab; }
+    canvas#world:active { cursor: grabbing; }
   </style>
 </head>
 <body>
@@ -18,6 +20,7 @@
     <div id="status">Loading…</div>
     <ul id="problems"></ul>
   </div>
+  <canvas id="world"></canvas>
   <script type="module" src="./main.js"></script>
 </body>
 </html>

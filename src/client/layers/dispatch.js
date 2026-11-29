@@ -1,38 +1,64 @@
-// Dispatches each layer id to its drawer. A layer can ask for the shared base card, and the
-// ground layer can also provide its print.
-import * as THREE from 'three';
-import { buildBaseCard } from '../render/base-card.js';
-import { drawBase } from './base/render.js';
-import { drawBoundaries } from './boundaries/render.js';
-import { drawDetails } from './details/render.js';
+// Draws the visible layers in paint order. The ground is a flat print under everything; the Objects and the details
+// stand on it and are ordered by depth. The base card and its contact shadows are drawn first, by whoever is first.
+import { BOARD, mix, shape } from '../app/projection.js';
+import { paintBase } from './base/render.js';
+import { paintBoundaries } from './boundaries/render.js';
+import { paintDetails } from './details/render.js';
 import { paintGround } from './ground/render.js';
-import { drawObjects } from './objects/render.js';
+import { DEFAULT_STYLE, paintObjects } from './objects/render.js';
+
+const SLAB = 0.22;
 
 const DRAWERS = {
-  base: { draw: drawBase, guide: true },
-  boundaries: { draw: drawBoundaries, guide: true },
-  objects: { draw: drawObjects, baseCard: true },
-  ground: { baseCard: true, paintCard: paintGround },
-  details: { draw: drawDetails, baseCard: true },
+  base: { paint: paintBase, guide: true },
+  boundaries: { paint: paintBoundaries, guide: true },
+  objects: { paint: (records, _results, style) => paintObjects(records, style) },
+  ground: { paint: paintGround },
+  details: { paint: (details) => paintDetails(details) },
 };
 
-export function usesPaperRig(visible) {
-  return visible.some((id) => DRAWERS[id]?.baseCard);
+// A layer whose result stands up in the world: ordered by depth, so a person can stand in front of a building.
+const stands = (id) => id === 'objects' || id === 'details';
+
+// The printed base card: the plot the world is drawn on, with its cut edge and a soft contact shadow.
+export function paintCard({ minX, maxX, minZ, maxZ }) {
+  const ring = (z, grow = 0) => [
+    [minX - grow, minZ - grow, z], [maxX + grow, minZ - grow, z],
+    [maxX + grow, maxZ + grow, z], [minX - grow, maxZ + grow, z],
+  ];
+  let svg = '';
+  for (let i = 6; i > 0; i--) {
+    svg += shape(ring(-SLAB - i * 0.35, i * 0.06), 'rgba(87,78,91,.03)', 0);
+  }
+  // the two visible side faces of the slab, then its top
+  svg += shape([[minX, minZ, 0], [maxX, minZ, 0], [maxX, minZ, -SLAB], [minX, minZ, -SLAB]], BOARD.m, 0.6);
+  svg += shape([[maxX, minZ, 0], [maxX, maxZ, 0], [maxX, maxZ, -SLAB], [maxX, minZ, -SLAB]], BOARD.d, 0.6);
+  svg += shape(ring(0), BOARD.l, 0.9);
+  return svg;
 }
 
-// The page still calls one drawer per visible ID. The first card consumer owns the single card;
-// a visible terrain print replaces diagnostic overlays without changing their results or isolated views.
-export function drawLayer(id, data, rig, context) {
-  if (!Object.hasOwn(DRAWERS, id)) throw new Error(`unknown layer "${id}"`);
-  const { draw, guide, baseCard } = DRAWERS[id];
-  const visible = context?.visible ?? [id];
-  const terrain = visible.find((layer) => DRAWERS[layer]?.paintCard);
-  const group = new THREE.Group();
-  if (baseCard && id === visible.find((layer) => DRAWERS[layer]?.baseCard)) {
-    const { results } = context;
-    const paint = terrain ? DRAWERS[terrain].paintCard(results[terrain], results) : undefined;
-    group.add(buildBaseCard(results.base.bounds, rig.paper, paint));
+// stage: { flat: [markup], standers: [{ key, at, build, live }] }
+export function buildStage({ visible, results, style = DEFAULT_STYLE }) {
+  for (const id of visible) {
+    if (!Object.hasOwn(DRAWERS, id)) throw new Error(`unknown layer "${id}"`);
   }
-  if (!(guide && terrain)) draw?.(group, data, rig, context);
-  return group;
+  const terrain = visible.includes('ground');
+  const flat = [paintCard(results.base.bounds)];
+  for (const id of visible) {
+    if (stands(id) || DRAWERS[id].guide) continue;
+    flat.push(DRAWERS[id].paint(results[id], results));
+  }
+  // The explanatory layers (the sessions as points, the region outlines) are replaced by the ground print while it
+  // is shown: they are diagnostics, not part of the place.
+  for (const id of visible) {
+    if (!DRAWERS[id].guide || terrain) continue;
+    flat.push(DRAWERS[id].paint(results[id], results));
+  }
+  const standers = [];
+  for (const id of visible) {
+    if (!stands(id)) continue;
+    const drawn = DRAWERS[id].paint(results[id], results, style);
+    if (Array.isArray(drawn)) standers.push(...drawn);
+  }
+  return { flat: flat.filter(Boolean), standers };
 }

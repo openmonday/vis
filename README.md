@@ -1,13 +1,13 @@
 # vis
 
-Visualize your AI usage. A 3D world built from your AI session logs, inspired by the "fill this room with everything you know about me" prompt. Sessions with similar themes are grouped together, and clicking a group opens the conversations inside it.
+Visualize your AI usage. A world drawn in ink, built from your AI session logs, inspired by the "fill this room with everything you know about me" prompt. Sessions with similar themes are grouped together, and clicking a group opens the conversations inside it.
 
 **Status:** Pre-design. Demos come first, and the visual design is still open.
 
 ## What it does (v1)
 
 1. **Pipeline** reads raw AI session logs. An agent CLI (Claude Code, Codex, or pi) runs a skill that has the agent write a draft summary for each session. The pipeline validates each draft and stores one *session summary* per session.
-2. **Client** reads those summaries, groups sessions into *theme regions* by their theme, and renders them as a 3D world. Each session appears as an Object of the type its theme maps to, placed on a Lot.
+2. **Client** reads those summaries, groups sessions into *theme regions* by their theme, and draws them as one world. Each session appears as an Object of the type its theme maps to. One force-directed layout places every Object; the theme regions are what that layout produces, not areas it has to fit into.
 3. The user clicks a theme region to see the sessions in it, then clicks a session to read its Q&A exchanges.
 
 ## Data contract
@@ -46,7 +46,7 @@ raw logs ──► adapter ──► agent drafts (skill) ──► staging ─�
 ## Scope
 
 **In v1**
-- One 3D world with theme regions
+- One drawn world with theme regions
 - Click to open a theme region, then a session, then its Q&A
 - Automatic theme grouping
 - Adapters for pi and claude-code. Codex follows later.

@@ -37,11 +37,11 @@ export function visibleLayers(choice, order = ORDER) {
 }
 
 // Even in "only" mode, compute its prerequisites; the caller draws only the selected results.
-export function buildLayers(choice, summaries, mapping, method, placement) {
+export function buildLayers(choice, summaries, mapping, layout, containment) {
   const highest = visibleLayers(choice).at(-1);
   let previous, results = {};
   for (const { id, build } of LAYERS) {
-    previous = id === 'base' ? build(summaries, mapping, method, placement) : build(previous, results);
+    previous = id === 'base' ? build(summaries, mapping, layout, containment) : build(previous, results);
     results = { ...results, [id]: previous };
     if (id === highest) break;
   }

@@ -1,13 +1,12 @@
 // Draws layer L1: each theme region's refined outline.
-import * as THREE from 'three';
+import { INK, pd } from '../../app/projection.js';
 
-export function drawBoundaries(group, { outlines }) {
-  const material = new THREE.LineBasicMaterial({ color: '#285c64', toneMapped: false });
-  for (const { label, polygon } of outlines) {
+export function paintBoundaries({ outlines }) {
+  let svg = '';
+  for (const { polygon } of outlines) {
     if (polygon.length < 3) continue;
-    const geometry = new THREE.BufferGeometry().setFromPoints(polygon.map(({ x, z }) => new THREE.Vector3(x, 0.05, z)));
-    const boundary = new THREE.LineLoop(geometry, material);
-    boundary.name = `outline:${label}`;
-    group.add(boundary);
+    svg += `<path d="${pd(polygon.map(({ x, z }) => [x, z, 0.03]))}" fill="none" stroke="${INK}"`
+      + ' stroke-opacity=".45" style="stroke-width:1.2"/>';
   }
+  return svg;
 }

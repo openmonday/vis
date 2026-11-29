@@ -42,13 +42,13 @@ describe('the layer switcher', () => {
 });
 
 describe('buildLayers', () => {
-  it('builds the base from the requested summaries, mapping and layout methods', () => {
-    expect(buildLayers('only:base', summaries, mapping, 'hash-slots', 'lot-grid'))
-      .toEqual({ base: buildBase(summaries, mapping, 'hash-slots', 'lot-grid') });
+  it('builds the base from the requested summaries, mapping, layout and containment', () => {
+    expect(buildLayers('only:base', summaries, mapping, 'force', 'circle'))
+      .toEqual({ base: buildBase(summaries, mapping, 'force', 'circle') });
   });
 
   it('builds the same boundaries and the unchanged base in either mode', () => {
-    const args = [summaries, mapping, 'hash-slots', 'lot-grid'];
+    const args = [summaries, mapping, 'force', 'circle'];
     const { base } = buildLayers('only:base', ...args);
     const expected = { base, boundaries: buildBoundaries(base) };
     expect(buildLayers('only:boundaries', ...args)).toEqual(expected);
@@ -56,7 +56,7 @@ describe('buildLayers', () => {
   });
 
   it('builds the Objects after both prerequisite layers, even in isolation', () => {
-    const args = [summaries, mapping, 'hash-slots', 'line'];
+    const args = [summaries, mapping, 'force', 'circle'];
     const lower = buildLayers('up-to:boundaries', ...args);
     const only = buildLayers('only:objects', ...args);
     const [{ id, x, z }] = lower.base.points;
@@ -67,7 +67,7 @@ describe('buildLayers', () => {
   it('joins Object types to the corresponding themes in both Ground views without changing lower layers', () => {
     const args = [[...summaries, { ...summaries[0], id: 'studio', theme: 'Studio' }], {
       types: ['tree', 'building'], themes: { Writing: 'tree', Studio: 'building' },
-    }, 'hash-slots', 'lot-grid'];
+    }, 'force', 'circle'];
     const lower = buildLayers('up-to:objects', ...args);
     const { ground, ...prerequisites } = buildLayers('only:ground', ...args);
 
@@ -80,7 +80,7 @@ describe('buildLayers', () => {
   });
 
   it.each(['only:details', 'up-to:details'])('builds details without changing prerequisites for %s', (choice) => {
-    const args = [summaries, mapping, 'sampling', 'line'];
+    const args = [summaries, mapping, 'force', 'circle'];
     const { details, ...prerequisites } = buildLayers(choice, ...args);
     expect(prerequisites).toEqual(buildLayers('up-to:ground', ...args));
     expect(new Set(details.map(({ kind }) => kind))).toEqual(new Set(['grass', 'flower', 'person']));

@@ -11,5 +11,7 @@ const dataDir = resolve(here, 'data', process.env.VIS_DATA ?? '');
 
 export default defineConfig({
   root: resolve(here, 'src/client'),
+  // Built to the project root, not inside src/: the page is the output, the source stays clean.
+  build: { outDir: resolve(here, 'dist'), emptyOutDir: true },
   plugins: [dataPlugin(dataDir)],
 });
