@@ -46,8 +46,9 @@ export function readClaudeCodeSession(text) {
         }
       }
     }
-    if (m.role === 'assistant' && typeof m.model === 'string') models.add(m.model);
-    messages.push({ role: m.role, text: texts.join('\n'), timestamp: obj.timestamp });
+    const model = m.role === 'assistant' && typeof m.model === 'string' ? m.model : null;
+    if (model !== null) models.add(model);
+    messages.push({ role: m.role, text: texts.join('\n'), timestamp: obj.timestamp, model });
   }
 
   if (id === null) throw new Error('claude-code log has no sessionId');

@@ -53,8 +53,9 @@ export function readPiSession(text) {
         }
       }
     }
-    if (m.role === 'assistant' && typeof m.model === 'string') models.add(m.model);
-    messages.push({ role: m.role, text: texts.join('\n'), timestamp });
+    const model = m.role === 'assistant' && typeof m.model === 'string' ? m.model : null;
+    if (model !== null) models.add(model);
+    messages.push({ role: m.role, text: texts.join('\n'), timestamp, model });
   }
 
   if (header === null || typeof header.id !== 'string' || typeof header.timestamp !== 'string') {

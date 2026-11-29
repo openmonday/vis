@@ -27,7 +27,27 @@ describe('pi adapter', () => {
 
   it('gives messages as role, text, and timestamp', () => {
     const { session } = readPiSession(jsonl(header, userMsg('hello')));
-    expect(session.messages).toEqual([{ role: 'user', text: 'hello', timestamp: at(1) }]);
+    expect(session.messages).toEqual([{ role: 'user', text: 'hello', timestamp: at(1), model: null }]);
+  });
+
+  it('each message carries the model that answered it; switches show where the model changes', () => {
+    const answer = (model, ts) => ({
+      type: 'message', id: 'a' + ts, timestamp: ts,
+      message: { role: 'assistant', model, content: [{ type: 'text', text: 'ok' }], timestamp: Date.parse(ts) },
+    });
+    const { session } = readPiSession(jsonl(
+      header,
+      userMsg('q1', at(1)),
+      answer('model-a', at(2)),
+      userMsg('q2', at(3)),
+      answer('model-b', at(4)),
+    ));
+    expect(session.messages.map((m) => [m.role, m.model])).toEqual([
+      ['user', null],
+      ['assistant', 'model-a'],
+      ['user', null],
+      ['assistant', 'model-b'],
+    ]);
   });
 
   it('lists the model IDs that answered, distinct, in first-appearance order', () => {

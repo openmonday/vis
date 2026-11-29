@@ -38,8 +38,8 @@ describe('claude-code adapter', () => {
       assistant([{ type: 'thinking', thinking: 'hmm' }, { type: 'text', text: 'answer' }]),
     ));
     expect(session.messages).toEqual([
-      { role: 'user', text: 'plain string', timestamp: at(1) },
-      { role: 'assistant', text: 'answer', timestamp: at(2) },
+      { role: 'user', text: 'plain string', timestamp: at(1), model: null },
+      { role: 'assistant', text: 'answer', timestamp: at(2), model: 'claude-sonnet-5-5' },
     ]);
   });
 
@@ -55,6 +55,15 @@ describe('claude-code adapter', () => {
       answer('model-a', at(4)),
     ));
     expect(session.models).toEqual(['model-a', 'model-b']);
+  });
+
+  it('each assistant message carries its model, and a switch shows where it changes', () => {
+    const answer = (model, ts) => ({
+      type: 'assistant', uuid: 'a' + ts, timestamp: ts, sessionId: SID,
+      message: { role: 'assistant', model, content: [{ type: 'text', text: 'ok' }] },
+    });
+    const { session } = readClaudeCodeSession(jsonl(user('q1', at(1)), answer('model-a', at(2)), answer('model-b', at(3))));
+    expect(session.messages.map((m) => m.model)).toEqual([null, 'model-a', 'model-b']);
   });
 
   it('scenario 3: lists each distinct SVG once, from text and from tool call input', () => {
