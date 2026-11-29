@@ -30,6 +30,27 @@ describe('pi adapter', () => {
     expect(session.messages).toEqual([{ role: 'user', text: 'hello', timestamp: at(1) }]);
   });
 
+  it('lists the model IDs that answered, distinct, in first-appearance order', () => {
+    const answer = (model, ts) => ({
+      type: 'message', id: 'a' + ts, timestamp: ts,
+      message: { role: 'assistant', model, content: [{ type: 'text', text: 'ok' }], timestamp: Date.parse(ts) },
+    });
+    const { session } = readPiSession(jsonl(
+      header,
+      answer('model-a', at(2)),
+      userMsg('again'),
+      answer('model-b', at(3)),
+      answer('model-a', at(4)),
+      { type: 'model_change', id: 'mc', timestamp: at(5), modelId: 'model-c' },
+    ));
+    expect(session.models).toEqual(['model-a', 'model-b']);
+  });
+
+  it('a session with no answers has no models', () => {
+    const { session } = readPiSession(jsonl(header, userMsg('question only')));
+    expect(session.models).toEqual([]);
+  });
+
   it('scenario 3: lists each distinct SVG once, with markup identical to the raw text, from message text and tool call arguments', () => {
     const assistant = {
       type: 'message', id: 'a1', timestamp: at(2),

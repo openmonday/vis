@@ -43,6 +43,20 @@ describe('claude-code adapter', () => {
     ]);
   });
 
+  it('lists the model IDs that answered, distinct, in first-appearance order', () => {
+    const answer = (model, ts) => ({
+      type: 'assistant', uuid: 'a' + ts, timestamp: ts, sessionId: SID,
+      message: { role: 'assistant', model, content: [{ type: 'text', text: 'ok' }] },
+    });
+    const { session } = readClaudeCodeSession(jsonl(
+      user('hi'),
+      answer('model-a', at(2)),
+      answer('model-b', at(3)),
+      answer('model-a', at(4)),
+    ));
+    expect(session.models).toEqual(['model-a', 'model-b']);
+  });
+
   it('scenario 3: lists each distinct SVG once, from text and from tool call input', () => {
     const { session } = readClaudeCodeSession(jsonl(
       assistant([

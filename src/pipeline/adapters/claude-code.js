@@ -8,6 +8,7 @@ export function readClaudeCodeSession(text) {
   let id = null;
   const messages = [];
   const scanned = []; // strings where an SVG may appear: message text and tool call input
+  const models = new Set(); // model IDs on assistant messages, the answers
   let skipped = 0;
 
   for (const line of text.split('\n')) {
@@ -45,6 +46,7 @@ export function readClaudeCodeSession(text) {
         }
       }
     }
+    if (m.role === 'assistant' && typeof m.model === 'string') models.add(m.model);
     messages.push({ role: m.role, text: texts.join('\n'), timestamp: obj.timestamp });
   }
 
@@ -57,6 +59,7 @@ export function readClaudeCodeSession(text) {
       app: 'claude-code',
       messages,
       svgs: extractSvgs(scanned),
+      models: [...models],
     }),
     skipped,
   };

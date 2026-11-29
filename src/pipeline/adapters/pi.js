@@ -7,6 +7,7 @@ export function readPiSession(text) {
   let header = null;
   const messages = [];
   const scanned = []; // strings where an SVG may appear: message text and tool call arguments
+  const models = new Set(); // model IDs on assistant messages, the answers
   let skipped = 0;
 
   for (const line of text.split('\n')) {
@@ -52,6 +53,7 @@ export function readPiSession(text) {
         }
       }
     }
+    if (m.role === 'assistant' && typeof m.model === 'string') models.add(m.model);
     messages.push({ role: m.role, text: texts.join('\n'), timestamp });
   }
 
@@ -65,6 +67,7 @@ export function readPiSession(text) {
       app: 'pi',
       messages,
       svgs: extractSvgs(scanned),
+      models: [...models],
     }),
     skipped,
   };

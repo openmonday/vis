@@ -1,10 +1,11 @@
 import { createHash } from 'node:crypto';
 
 // The Session record shared by the adapters, and later by validation and the skill.
-// { id, date, app, messages: [{ role, text, timestamp }], svgs: [{ name, markup }] }
+// { id, date, app, messages: [{ role, text, timestamp }], svgs: [{ name, markup }], models: [id] }
+// models: the distinct model IDs that produced an answer in the session, in first-appearance order.
 
-export function makeSession({ id, date, app, messages, svgs }) {
-  return { id, date, app, messages, svgs };
+export function makeSession({ id, date, app, messages, svgs, models }) {
+  return { id, date, app, messages, svgs, models };
 }
 
 // The name is derived from the markup, so the same SVG always gets the same name.
