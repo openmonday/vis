@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>World</title>
+  <style>
+    html, body { margin: 0; height: 100%; font: 14px system-ui, sans-serif; background: #f3efe6; overflow: hidden; }
+    #panel { position: fixed; top: 12px; left: 12px; background: #fffdf7; padding: 12px; border-radius: 8px;
+             box-shadow: 0 2px 8px rgba(0,0,0,.15); display: grid; gap: 8px; width: 300px; max-height: 60vh;
+             overflow: auto; z-index: 1; }
+    #status { color: #6b5a3c; min-height: 1em; }
+    #problems { color: #a02020; margin: 0; padding-left: 18px; }
+    #problems:empty { display: none; }
+  </style>
+</head>
+<body>
+  <div id="panel">
+    <div id="status">Loading…</div>
+    <ul id="problems"></ul>
+  </div>
+  <script type="module" src="./main.js"></script>
+</body>
+</html>
