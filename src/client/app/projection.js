@@ -311,26 +311,31 @@ export function withView({ yaw, pitch, ppu, dpr, origin }, fn) {
 // the viewBox in model units and the device pixels per model unit.
 // bounds: { minX, maxX, minZ, maxZ } of the world; target: the ground point the camera turns about;
 // zoom: 1 fits the whole world in the frame with a margin.
-export function setViewport({ width, height, dpr, yaw, pitch, target, bounds, zoom = 1, wobble = 0.55 }) {
+// The pixels per drawing unit that fit a ground rectangle into a width by height area, at the current camera angles.
+export function fitScale({ minX, maxX, minZ, maxZ }, width, height) {
+  let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+  for (const [x, z] of [[minX, minZ], [maxX, minZ], [minX, maxZ], [maxX, maxZ]]) {
+    const [sx, sy] = Dv(x, z, 0);
+    if (sx < x0) x0 = sx; if (sx > x1) x1 = sx;
+    if (sy < y0) y0 = sy; if (sy > y1) y1 = sy;
+  }
+  return Math.min(width / Math.max(x1 - x0, 1e-6), height / Math.max(y1 - y0, 1e-6));
+}
+
+// inset: the css pixels on each side that page controls cover. The world is fitted to, and centred in, the rest of
+// the canvas; it is still drawn under the controls.
+export function setViewport({
+  width, height, dpr, yaw, pitch, target, bounds, zoom = 1, wobble = 0.55, inset = { left: 0, top: 0, right: 0, bottom: 0 },
+}) {
   setCam(yaw, pitch);
   RC = [0, 0]; RCZ = 0; OX = 0; OY = 0;
-  const corners = [
-    [bounds.minX, bounds.minZ], [bounds.maxX, bounds.minZ],
-    [bounds.minX, bounds.maxZ], [bounds.maxX, bounds.maxZ],
-  ];
-  let minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
-  for (const [x, y] of corners) {
-    const [sx, sy] = P(x, y, 0);
-    if (sx < minX) minX = sx; if (sx > maxX) maxX = sx;
-    if (sy < minY) minY = sy; if (sy > maxY) maxY = sy;
-  }
-  const spanX = Math.max(maxX - minX, 1e-6), spanY = Math.max(maxY - minY, 1e-6);
-  const fit = Math.min(width / spanX, height / spanY) * 0.9;
+  const freeW = Math.max(1, width - inset.left - inset.right), freeH = Math.max(1, height - inset.top - inset.bottom);
+  const fit = fitScale(bounds, freeW, freeH) * 0.9;
   const ppu = Math.max(fit * zoom, 0.05);
   const vbW = width / ppu, vbH = height / ppu;
   RC = [target[0], target[1]];
-  OX = vbW / 2 - (RC[0] - RC[1]) * C;
-  OY = vbH / 2 - (RC[0] + RC[1]) * S;
+  OX = (inset.left + freeW / 2) / ppu - (RC[0] - RC[1]) * C;
+  OY = (inset.top + freeH / 2) / ppu - (RC[0] + RC[1]) * S;
   VIEW_BOX = [vbW, vbH];
   PPU = ppu;
   PAINT_SCALE = ppu * dpr;
@@ -338,5 +343,8 @@ export function setViewport({ width, height, dpr, yaw, pitch, target, bounds, zo
   INK_K = 0.83 / ppu;
   WOBBLE = wobble;
   pathPrecision = ppu * dpr > 16 ? 1000 : 100;
-  return { vbW, vbH, ppu, paintScale: ppu * dpr, inkK: INK_K, unitsPerPx: UPX };
+  return {
+    vbW, vbH, ppu, paintScale: ppu * dpr, inkK: INK_K, unitsPerPx: UPX,
+    focus: [inset.left + freeW / 2, inset.top + freeH / 2], freeSize: [freeW, freeH],
+  };
 }

@@ -5,18 +5,20 @@
 // asked for, not made, by the input handlers: the next animation frame makes one paint for all that came in since.
 import { createPainter } from './app/painter.js';
 import { makeCameraRig } from './app/camera.js';
-import { setViewport, viewOf } from './app/projection.js';
-import { addSwitch, describeProblems, listInto } from './app/hud.js';
+import { paintPaper } from './app/paper.js';
+import { fitScale, setViewport, viewOf } from './app/projection.js';
+import { coveredInsets, createPanel, describeProblems, listInto } from './app/hud.js';
+import { layerRows, themeRows } from './app/panel-rows.js';
 import { readWorldData } from './data/read.js';
 import { buildScene } from './layers/dispatch.js';
 import { setDetailTime } from './layers/details/render.js';
-import { buildLayers, DEFAULT_LAYER_CHOICE, LAYER_CHOICES, visibleLayers } from './layers/index.js';
+import { buildLayers, DEFAULT_LAYER, LAYER_ORDER, visibleLayers } from './layers/index.js';
 import { DEFAULT_STYLE } from './layers/objects/style/index.js';
 
 const $ = (id) => document.getElementById(id);
-const BACKDROP = '#e8dcc4';
-const LAYER_NAMES = LAYER_CHOICES.map(({ value }) => value);
-const LAYER_LABELS = Object.fromEntries(LAYER_CHOICES.map(({ value, label }) => [value, label]));
+const FLIGHT_MS = 700;
+// A theme region flown to fills this share of the free canvas.
+const REGION_FILL = 0.62;
 
 // The ground point under a point of the drawing, from the projection of the last paint.
 function groundAt(view, X, Y) {
@@ -33,10 +35,14 @@ async function main() {
   const painter = createPainter(canvas);
   const cameraRig = makeCameraRig({});
 
-  let view = DEFAULT_LAYER_CHOICE;
+  let view = DEFAULT_LAYER;
   let results = null, scene = null, bounds = null;
   let dataVersion = 0, detailSeconds = 0;
-  let paused = false, dirty = true;
+  let paused = false, dirty = true, selected = null;
+  let inset = { left: 0, top: 0, right: 0, bottom: 0 };
+
+  const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
+  const moving = () => Boolean(scene?.movers.length) && !paused && !motionPreference.matches;
 
   function size() {
     return { width: Math.max(1, innerWidth), height: Math.max(1, innerHeight), dpr: Math.min(devicePixelRatio || 1, 2) };
@@ -44,8 +50,23 @@ async function main() {
 
   // The still frame is valid only for the view it was painted in: the key changes with any digit of the camera.
   function cameraKey(cam, { width, height, dpr }) {
-    return [cam.yaw, cam.pitch, cam.zoom, cam.target[0], cam.target[1], width, height, dpr, dataVersion].join(',');
+    return [cam.yaw, cam.pitch, cam.zoom, cam.target[0], cam.target[1], width, height, dpr, dataVersion,
+      inset.left, inset.top, inset.right, inset.bottom].join(',');
   }
+
+  // The world is fitted beside the panel, not under it. Measured again whenever the page or a panel changes size.
+  const sheets = [...document.querySelectorAll('#panel .sheet')];
+  function measure() {
+    const { width, height } = size();
+    const rects = sheets.filter((sheet) => !sheet.hidden).map((sheet) => sheet.getBoundingClientRect());
+    const next = coveredInsets(rects, width, height);
+    if (['left', 'top', 'right', 'bottom'].some((side) => next[side] !== inset[side])) {
+      inset = next;
+      dirty = true;
+    }
+  }
+  const observer = new ResizeObserver(measure);
+  for (const sheet of sheets) observer.observe(sheet);
 
   let lastView = null;
   function paintNow() {
@@ -55,20 +76,18 @@ async function main() {
     const cam = cameraRig.state();
     painter.resize(width, height, dpr);
     const viewport = setViewport({
-      width, height, dpr, yaw: cam.yaw, pitch: cam.pitch, target: cam.target, bounds, zoom: cam.zoom,
+      width, height, dpr, yaw: cam.yaw, pitch: cam.pitch, target: cam.target, bounds, zoom: cam.zoom, inset,
     });
     lastView = viewOf();
-    const stale = painter.paint({ key: cameraKey(cam, { width, height, dpr }), viewport, background: BACKDROP, scene });
+    const stale = painter.paint({ key: cameraKey(cam, { width, height, dpr }), viewport, scene });
     if (stale) dirty = true;
   }
 
   function clear() {
     const { width, height, dpr } = size();
     painter.resize(width, height, dpr);
-    const context = canvas.getContext('2d');
-    context.setTransform(1, 0, 0, 1, 0, 0);
-    context.fillStyle = BACKDROP;
-    context.fillRect(0, 0, canvas.width, canvas.height);
+    const freeW = width - inset.left - inset.right, freeH = height - inset.top - inset.bottom;
+    paintPaper(canvas.getContext('2d'), dpr, [inset.left + freeW / 2, inset.top + freeH / 2]);
   }
 
   // Rebuilds the world from the summaries in hand. The next frame paints it.
@@ -83,44 +102,93 @@ async function main() {
     }
     results = buildLayers(view, summaries, mapping);
     scene = buildScene({ visible: visibleLayers(view), results, style: DEFAULT_STYLE });
-    bounds = results.base.bounds;
-    cameraRig.frame(bounds);
-    updateMotionButton();
+    // A new layer choice keeps the view; only new map bounds frame the camera again.
+    const next = results.base.bounds;
+    if (!bounds || ['minX', 'maxX', 'minZ', 'maxZ'].some((side) => next[side] !== bounds[side])) {
+      cameraRig.frame(next);
+      selected = null;
+    }
+    bounds = next;
     dirty = true;
   }
 
-  const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
-  const motionButton = document.createElement('button');
-  motionButton.type = 'button';
-  const moving = () => Boolean(scene?.movers.length) && !paused && !motionPreference.matches;
-  function updateMotionButton() {
-    motionButton.hidden = !scene?.movers.length || motionPreference.matches;
-    motionButton.textContent = paused ? 'Resume details' : 'Pause details';
-  }
-  motionButton.addEventListener('click', () => {
-    paused = !paused;
-    updateMotionButton();
+  const updatePanel = createPanel({
+    onLayer(id) {
+      view = id;
+      show();
+      renderAll();
+    },
+    onTheme(label) {
+      if (label === selected) flyHome();
+      else flyToRegion(label);
+      renderAll();
+    },
+    onMotion() {
+      paused = !paused;
+      renderAll();
+    },
   });
-  motionPreference.addEventListener('change', updateMotionButton);
 
-  function status() {
+  // The panel shows the state in hand: the layer stack, the theme regions, the status and the problems.
+  function renderAll() {
     const records = results?.base.points ?? [];
-    $('status').textContent = records.length === 0
-      ? 'No sessions yet: the summaries folder is empty.'
-      : `${records.length} session${records.length === 1 ? '' : 's'}`;
-    listInto($('problems'), describeProblems(warnings, records));
+    updatePanel({
+      layers: layerRows(view, LAYER_ORDER),
+      themes: results ? themeRows(results.base) : [],
+      selected,
+      sessions: records.length,
+      motion: { shown: Boolean(scene?.movers.length) && !motionPreference.matches, paused },
+      status: summaries.length === 0 ? 'No sessions yet: the summaries folder is empty.' : '',
+      problems: describeProblems(warnings, records),
+    });
+    measure();
   }
+
+  const flight = () => ({ duration: motionPreference.matches ? 0 : FLIGHT_MS });
+
+  // Glides to a theme region's district and zooms until it fills most of the free canvas.
+  function flyToRegion(label) {
+    const row = results && themeRows(results.base).find((r) => r.label === label);
+    if (!row || !lastView) return;
+    const { width, height } = size();
+    const freeW = width - inset.left - inset.right, freeH = height - inset.top - inset.bottom;
+    const zoom = (fitScale(row.rect, freeW, freeH) / fitScale(bounds, freeW, freeH)) * REGION_FILL / 0.9;
+    const { minX, maxX, minZ, maxZ } = row.rect;
+    cameraRig.flyTo([(minX + maxX) / 2, (minZ + maxZ) / 2], { zoom: Math.max(1, zoom), ...flight() });
+    selected = label;
+    dirty = true;
+  }
+
+  // Back to the whole world.
+  function flyHome() {
+    if (!bounds) return;
+    cameraRig.flyTo([(bounds.minX + bounds.maxX) / 2, (bounds.minZ + bounds.maxZ) / 2], { zoom: 1, ...flight() });
+    selected = null;
+    dirty = true;
+  }
+
+  motionPreference.addEventListener('change', renderAll);
+  addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && selected) {
+      flyHome();
+      renderAll();
+    }
+  });
 
   show();
-  status();
-  addSwitch('Layers', LAYER_NAMES, LAYER_LABELS, DEFAULT_LAYER_CHOICE, (next) => {
-    view = next;
-    show();
-    status();
-  });
-  $('panel').append(motionButton);
+  renderAll();
 
-  addEventListener('resize', () => { dirty = true; });
+  addEventListener('resize', () => {
+    measure();
+    dirty = true;
+  });
+
+  // A pan or a zoom by hand leaves the region flown to: its row lets go.
+  function leaveRegion() {
+    if (selected === null) return;
+    selected = null;
+    renderAll();
+  }
 
   let drag = null;
   canvas.addEventListener('contextmenu', (event) => event.preventDefault());
@@ -139,6 +207,7 @@ async function main() {
       const [x0, z0] = groundAt(lastView, 0, 0);
       const [x1, z1] = groundAt(lastView, dx / lastView.ppu, dy / lastView.ppu);
       cameraRig.pan(x0 - x1, z0 - z1);
+      leaveRegion();
     } else {
       cameraRig.orbit(dx, dy);
     }
@@ -153,13 +222,16 @@ async function main() {
       const [tx, tz] = cameraRig.state().target;
       cameraRig.pan((gx - tx) * (1 - 1 / factor), (gz - tz) * (1 - 1 / factor));
     }
+    leaveRegion();
     dirty = true;
     event.preventDefault();
   }, { passive: false });
 
-  // The still world is painted on demand; only moving details ask for a paint every frame.
+  // The still world is painted on demand; only moving details, and a flight to a theme region, ask for a paint every
+  // frame.
   let lastFrame = null;
   const loop = (timestamp) => {
+    if (cameraRig.tick(timestamp)) dirty = true;
     if (moving()) {
       if (lastFrame !== null) {
         // Do not fast-forward the details when returning to a suspended tab.
@@ -179,6 +251,8 @@ async function main() {
 
 main().catch((err) => {
   $('status').textContent = 'The world could not be loaded.';
+  $('status').hidden = false;
+  $('foot').hidden = false;
   listInto($('problems'), [err.message]);
   console.error(err);
 });

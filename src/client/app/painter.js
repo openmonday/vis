@@ -10,6 +10,7 @@ import { drawModel, screenBox } from './ink.js';
 import { P, camV, viewOf } from './projection.js';
 import { groundFrame, nearer, orderParts, placeOf } from './order.js';
 import { createSprites } from './sprites.js';
+import { paintPaper } from './paper.js';
 
 const CELL = 48; // drawing units per cell of the screen index of standers
 
@@ -44,6 +45,7 @@ function screenIndex(entries) {
 }
 
 export function createPainter(canvas) {
+  let pixelRatio = 1;
   const ctx = canvas.getContext('2d');
   const sprites = createSprites();
   const env = { sprites };
@@ -52,6 +54,7 @@ export function createPainter(canvas) {
   let lastKey = null;
 
   function resize(width, height, dpr) {
+    pixelRatio = dpr;
     const w = Math.max(1, Math.round(width * dpr)), h = Math.max(1, Math.round(height * dpr));
     if (canvas.width !== w) canvas.width = w;
     if (canvas.height !== h) canvas.height = h;
@@ -59,11 +62,10 @@ export function createPainter(canvas) {
     canvas.style.height = `${height}px`;
   }
 
-  function begin(g, viewport, background) {
+  function begin(g, viewport) {
+    paintPaper(g, pixelRatio, viewport.focus);
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.globalAlpha = 1;
-    g.fillStyle = background;
-    g.fillRect(0, 0, canvas.width, canvas.height);
     g.setTransform(viewport.paintScale, 0, 0, viewport.paintScale, 0, 0);
     g.lineCap = g.lineJoin = 'round';
   }
@@ -75,8 +77,8 @@ export function createPainter(canvas) {
 
   // While the camera moves: the print, then the standers and the movers together, in one order, straight to the
   // canvas. Returns true when some sprites are stale.
-  function paintMoving(viewport, background) {
-    begin(ctx, viewport, background);
+  function paintMoving(viewport) {
+    begin(ctx, viewport);
     const view = viewOf();
     sprites.begin();
     drawModel(ctx, scene.flat, view);
@@ -88,13 +90,13 @@ export function createPainter(canvas) {
   }
 
   // The still frame: the print and every static stander in view, in order.
-  function paintStill(key, viewport, background) {
+  function paintStill(key, viewport) {
     const width = canvas.width, height = canvas.height;
     if (!still || still.canvas.width !== width || still.canvas.height !== height) {
       still = { canvas: surface(width, height) };
     }
     const g = still.canvas.getContext('2d');
-    begin(g, viewport, background);
+    begin(g, viewport);
     const view = viewOf();
     sprites.begin();
     drawModel(g, scene.flat, view);
@@ -147,9 +149,9 @@ export function createPainter(canvas) {
     ctx.restore();
   }
 
-  // stage: { key, viewport, background, scene }. key must change whenever the camera or the scene does. Returns true
+  // stage: { key, viewport, scene }. key must change whenever the camera or the scene does. Returns true
   // when the page should paint again soon: some sprites are stale, or the camera has just stopped.
-  function paint({ key, viewport, background, scene: next }) {
+  function paint({ key, viewport, scene: next }) {
     if (next !== scene) {
       scene = next;
       still = null;
@@ -162,10 +164,10 @@ export function createPainter(canvas) {
     // A moving camera with movers in the world: one ordered pass, and a still frame once the camera stops.
     if (moved && scene.movers.length) {
       still = null;
-      paintMoving(viewport, background);
+      paintMoving(viewport);
       return true;
     }
-    if (!still || still.key !== key || still.stale) paintStill(key, viewport, background);
+    if (!still || still.key !== key || still.stale) paintStill(key, viewport);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = 1;
     ctx.drawImage(still.canvas, 0, 0);

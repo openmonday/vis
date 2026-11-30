@@ -2,25 +2,137 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <meta name="theme-color" content="#f3efe5" />
   <title>World</title>
   <style>
-    html, body { margin: 0; height: 100%; font: 14px system-ui, sans-serif; background: #f3efe6; overflow: hidden; }
-    #panel { position: fixed; top: 12px; left: 12px; background: #fffdf7; padding: 12px; border-radius: 8px;
-             box-shadow: 0 2px 8px rgba(0,0,0,.15); display: grid; gap: 8px; width: 300px; max-height: 60vh;
-             overflow: auto; z-index: 1; }
-    #status { color: #6b5a3c; min-height: 1em; }
-    #problems { color: #a02020; margin: 0; padding-left: 18px; }
-    #problems:empty { display: none; }
+    :root {
+      --paper: #f3efe5;
+      --sheet: rgb(251 249 244 / .86);
+      --ink: #2c2a25;
+      --muted: #8b8578;
+      --faint: #c6bfae;
+      --rule: rgb(60 50 30 / .1);
+      --hover: rgb(60 50 30 / .05);
+      --chosen: rgb(60 50 30 / .075);
+      --alert: #a34a35;
+      --sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+      --node: 9px;
+      --step: 28px;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; }
+    body { background: var(--paper); color: var(--ink); font: 13px/1.35 var(--sans); -webkit-font-smoothing: antialiased; }
+    button { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; cursor: pointer;
+             touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+    button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+    ul, ol { list-style: none; margin: 0; padding: 0; }
+    h2, p { margin: 0; }
+    svg { display: block; }
+    [hidden] { display: none !important; }
+
     canvas#world { position: fixed; inset: 0; display: block; touch-action: none; cursor: grab; }
     canvas#world:active { cursor: grabbing; }
+
+    /* The panel: one quiet column on the paper. The world is fitted to the canvas beside it. */
+    #panel { position: fixed; z-index: 2; top: 20px; left: 20px; width: 212px; max-height: calc(100dvh - 40px);
+             display: flex; flex-direction: column; gap: 10px; pointer-events: none; }
+    #panel > * { pointer-events: auto; }
+    .sheet { flex: none; min-height: 0; padding: 10px 6px 6px; border-radius: 12px; background: var(--sheet);
+             border: 1px solid var(--rule); box-shadow: 0 1px 1px rgb(60 50 30 / .04), 0 10px 24px -14px rgb(60 50 30 / .22);
+             -webkit-backdrop-filter: blur(10px) saturate(1.1); backdrop-filter: blur(10px) saturate(1.1); }
+    .head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 22px;
+            padding: 0 4px 0 10px; margin-bottom: 4px; }
+    .head h2 { font: 600 10.5px/1 var(--sans); letter-spacing: .09em; text-transform: uppercase; color: var(--muted); }
+    .tally { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; padding-right: 4px; }
+
+    /* Layers: the stack as it stands, base at the bottom. The ink line rises from the base to the top layer shown. */
+    .stack li { position: relative; }
+    .step { position: relative; width: 100%; height: var(--step); display: flex; align-items: center; gap: 11px;
+            padding: 0 10px; border-radius: 7px; color: var(--muted); text-align: left; }
+    .step:hover { background: var(--hover); color: var(--ink); }
+    .node { position: relative; z-index: 1; flex: none; width: var(--node); height: var(--node); border-radius: 50%;
+            border: 1.5px solid var(--faint); background: var(--paper); transition: background .15s, border-color .15s, box-shadow .15s; }
+    .stack li:not(:last-child) .step::after { content: ""; position: absolute; left: calc(10px + var(--node) / 2 - .75px);
+            top: 50%; width: 1.5px; height: var(--step); background: var(--faint); transition: background .15s; }
+    .step.included { color: var(--ink); }
+    .step.included .node { background: var(--ink); border-color: var(--ink); }
+    .step.included::after { background: var(--ink) !important; }
+    .step[aria-pressed=true] .node { box-shadow: 0 0 0 2.5px var(--paper), 0 0 0 4px var(--ink); }
+    .step[aria-pressed=true] .step-name { font-weight: 600; }
+    .step:hover .node { border-color: var(--ink); }
+
+    .glyph { width: 24px; height: 24px; display: grid; place-items: center; border-radius: 6px; color: var(--muted); }
+    .glyph svg { width: 16px; height: 16px; }
+    .glyph:hover { background: var(--hover); color: var(--ink); }
+
+    /* Theme regions: a swatch in the theme's colour, round for trees and square for buildings, and the count. */
+    #regions-sheet { flex: 0 1 auto; display: flex; flex-direction: column; }
+    .regions { min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--faint) transparent; }
+    .region { width: 100%; display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; align-items: center; gap: 11px;
+              min-height: 30px; padding: 0 10px; border-radius: 7px; text-align: left; }
+    .region:hover { background: var(--hover); }
+    .region[aria-pressed=true] { background: var(--chosen); }
+    .region[aria-pressed=true] .region-name { font-weight: 600; }
+    .swatch { width: 10px; height: 10px; background: var(--swatch); box-shadow: inset 0 0 0 1px rgb(0 0 0 / .14); }
+    .swatch.round { border-radius: 50%; }
+    .swatch.square { border-radius: 2.5px; }
+    .region-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .region-count { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+    #foot { padding: 10px 14px; }
+    #status { font-size: 12px; color: var(--muted); }
+    #problems { max-height: 30vh; overflow: auto; color: var(--alert); font-size: 12px; display: grid; gap: 4px; }
+    #status:not([hidden]) + #problems:not(:empty) { margin-top: 6px; }
+    #problems:empty { display: none; }
+
+    /* Narrow screens: the regions run across the top, the stack across the bottom, base on the left. */
+    @media (max-width: 640px) {
+      #panel { display: contents; }
+      .sheet { position: fixed; z-index: 2; left: max(10px, env(safe-area-inset-left)); right: max(10px, env(safe-area-inset-right)); }
+      .head h2 { display: none; }
+      #regions-sheet { top: max(10px, env(safe-area-inset-top)); padding: 5px; }
+      #regions-sheet .head { display: none; }
+      .regions { display: flex; gap: 2px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+      .regions::-webkit-scrollbar { display: none; }
+      .regions li { flex: none; }
+      .region { width: auto; gap: 8px; min-height: 32px; }
+      #layers-sheet { bottom: max(10px, env(safe-area-inset-bottom)); display: flex; align-items: center; padding: 6px 4px 6px 6px; }
+      #layers-sheet .head { order: 2; margin: 0; padding: 0; min-height: 0; }
+      .stack { flex: 1; display: flex; flex-direction: row-reverse; }
+      .stack li { flex: 1; }
+      .step { height: auto; flex-direction: column; gap: 6px; padding: 6px 0 5px; font-size: 11px; }
+      .stack li:not(:last-child) .step::after { left: auto; right: 50%; top: calc(6px + var(--node) / 2 - .75px);
+              width: 100%; height: 1.5px; }
+      #foot { bottom: calc(max(10px, env(safe-area-inset-bottom)) + 68px); }
+    }
+    @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
   </style>
 </head>
 <body>
-  <div id="panel">
-    <div id="status">Loading…</div>
-    <ul id="problems"></ul>
-  </div>
-  <canvas id="world"></canvas>
+  <aside id="panel" aria-label="World controls">
+    <section class="sheet" id="layers-sheet" aria-labelledby="layers-title">
+      <div class="head">
+        <h2 id="layers-title">Layers</h2>
+        <button type="button" class="glyph" id="motion" hidden></button>
+      </div>
+      <ol class="stack" id="layers"></ol>
+    </section>
+
+    <section class="sheet" id="regions-sheet" aria-labelledby="regions-title" hidden>
+      <div class="head">
+        <h2 id="regions-title">Theme regions</h2>
+        <span class="tally" id="tally"></span>
+      </div>
+      <ul class="regions" id="themes"></ul>
+    </section>
+
+    <section class="sheet" id="foot" aria-live="polite">
+      <p id="status">Loading…</p>
+      <ul id="problems"></ul>
+    </section>
+  </aside>
+  <canvas id="world" aria-label="The world. Drag to turn, shift-drag or right-drag to move, scroll to zoom."></canvas>
   <script type="module" src="./main.js"></script>
 </body>
 </html>
