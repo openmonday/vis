@@ -363,7 +363,7 @@ function pitchedRoof(g, box, wallH, roofH, P, texture, { hipped = false, outside
 
 // A flat roof over any ring, with a parapet along each side.
 function flatRoof(g, ring, wallH, P, texture) {
-  g.S(ring.map(([x, y]) => [x, y, wallH]), mix(P.roof, CERAMIC.m, 0.25), 0.7);
+  g.S(ring.map(([x, y]) => [x, y, wallH]), P.flatRoof ?? mix(P.roof, CERAMIC.m, 0.25), 0.7);
   if (texture) { // a rectangle's top: the texture runs along its first edge
     const [a, b, , d] = ring;
     g.sheet(ring.map(([x, y]) => [x, y, wallH]), texture, [b[0] - a[0], b[1] - a[1], 0], [d[0] - a[0], d[1] - a[1], 0]);
@@ -392,13 +392,14 @@ export function shopFaceOf(ring, toRoad, N = (n) => n) {
 //   ring: the ground plan in the building's frame; wallH / roofH: wall and roof heights; P: palette (palette.js);
 //   frame: from frameOf; roof: 'gabled' or 'hipped' (rectangles), 'wings' (an L or a notch: one pitched roof per wing),
 //   or 'flat'; use: home, shop, cafe or office; toRoad: the ground direction of the road, in the world, or null; seed and cols: the variant; name: the shop name, if any.
-export function buildingSketch(sketch, { ring, wallH, roofH, P, frame, seed, roof, cols, use, toRoad, roofTex = null, name = null }) {
+export function buildingSketch(sketch, { ring, wallH, roofH, P, frame, seed, roof, cols, use, toRoad, roofTex = null, name = null, landmark = false }) {
   const { W, N } = frame;
   // The small marks show once a wall is ten pixels wide.
   const g = penOf(sketch, frame, 10 / ringWidth(ring));
 
   const shopFace = hasShopfront(use) ? shopFaceOf(ring, toRoad, N) : null;
-  const facade = facadeFor(seed);
+  // A landmark is dressed as a civic building: a cornice, pilasters, and a balcony over its door.
+  const facade = landmark ? { cornice: true, pilasters: true, shutters: false, balcony: true } : facadeFor(seed);
   const floors = Math.max(1, Math.min(6, Math.round(wallH / 0.42)));
   const floorH = wallH / floors;
   sketch.section();

@@ -5,6 +5,7 @@
 import { CERAMIC, INK, SHADOW, WOOD, mix, soft, tone } from '../../app/projection.js';
 import { hashString, seededRandom } from '../../world/hash.js';
 import { PAL, ROAD_INKS } from './palette.js';
+import { paintTownGround } from './town.js';
 
 export const WATER_DEPTH = 0.2;     // how far the canals lie below the street
 const POND_DEPTH = 0.05;
@@ -106,11 +107,18 @@ function paintWater(sketch, canals, bounds) {
   }
 }
 
-function paintRegions(sketch, { regions, regionColours, blocks, ponds }) {
+// The town's ground is one paving and one grass; a theme leaves only a trace of its colour on it, so the districts
+// can be told apart without the ground competing with the buildings.
+const TOWN = '#ece1cb';
+const LOT = '#e6d8bd';
+const GRASS = '#b9d58d';
+const YARD_GRASS = '#c2d996';
+
+function paintRegions(sketch, { regions, regionColours, blocks, plazas = [], ponds }) {
   sketch.section();
   for (const { label, kind, polygon } of regions) {
     const colour = regionColours.get(label);
-    const ground = kind === 'park' ? mix(PAL.grass, colour, 0.42) : mix(PAL.pavement, colour, 0.55);
+    const ground = kind === 'park' ? mix(GRASS, colour, 0.06) : mix(TOWN, colour, 0.06);
     sketch.fill(polygon.map(lift(0)), ground);
   }
   // Grass in the parks: small strokes, close up only.
@@ -132,12 +140,13 @@ function paintRegions(sketch, { regions, regionColours, blocks, ponds }) {
   // Blocks: the front strip by the pavement, the lots the buildings stand on, and the garden in the yard behind.
   for (const { label, rect, yard } of blocks) {
     const colour = regionColours.get(label);
-    sketch.fill(rectRing(rect), mix(PAL.walk, colour, 0.25));
-    sketch.fill(rectRing(inset(rect, 0.06)), colour);
+    sketch.fill(rectRing(rect), mix(PAL.walk, colour, 0.05));
+    sketch.fill(rectRing(inset(rect, 0.06)), mix(LOT, colour, 0.1));
     if (yard && yard.maxX - yard.minX > 0.3 && yard.maxZ - yard.minZ > 0.3) {
-      sketch.shape(rectRing(inset(yard, 0.08)), mix(PAL.grass, colour, 0.35), 0.6);
+      sketch.shape(rectRing(inset(yard, 0.08)), YARD_GRASS, 0.5);
     }
   }
+  paintPlazas(sketch, plazas);
   // Ponds: a sandy bank, then the water a little below it.
   for (const { ring } of ponds) {
     const centre = ring.reduce((c, p) => ({ x: c.x + p.x / ring.length, z: c.z + p.z / ring.length }), { x: 0, z: 0 });
@@ -146,6 +155,32 @@ function paintRegions(sketch, { regions, regionColours, blocks, ponds }) {
     sketch.path([ring.map(lift(-POND_DEPTH))], { fill: PAL.water, stroke: mix(PAL.water, '#1d5b68', 0.5), width: 0.9, strokeAlpha: 0.6 });
     sketch.path([ring.map(({ x, z }) => [centre.x + (x - centre.x) * 0.7, centre.z + (z - centre.z) * 0.7, -POND_DEPTH])],
       { fill: mix(PAL.water, '#e2f6e8', 0.3), alpha: 0.35 });
+  }
+}
+
+// A plaza: a stone square with a lighter border and a rosette of paving round its middle, where the fountain stands.
+function paintPlazas(sketch, plazas) {
+  for (const { rect } of plazas) {
+    const stone = '#e9dcc4';
+    sketch.shape(rectRing(rect, 0.001), mix(stone, PAL.paving, 0.35), 0.6);
+    sketch.fill(rectRing(inset(rect, 0.12), 0.002), stone);
+    const cx = (rect.minX + rect.maxX) / 2, cz = (rect.minZ + rect.maxZ) / 2;
+    const r = Math.min(rect.maxX - rect.minX, rect.maxZ - rect.minZ) * 0.36;
+    const ring = (radius, n = 40) => Array.from({ length: n }, (_, i) => {
+      const a = (i / n) * Math.PI * 2;
+      return [cx + Math.cos(a) * radius, cz + Math.sin(a) * radius, 0.003];
+    });
+    sketch.path([ring(r)], { fill: mix(stone, PAL.paving, 0.5), stroke: mix(PAL.paving, INK, 0.2), width: 0.6, strokeAlpha: 0.5 });
+    sketch.path([ring(r * 0.82)], { fill: mix(stone, '#fff8ea', 0.4) });
+    // The joints of the paving: spokes from the middle out to the rosette's edge, close up only.
+    sketch.detail(12);
+    const spokes = [];
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2;
+      spokes.push([[cx + Math.cos(a) * r * 0.3, cz + Math.sin(a) * r * 0.3, 0.004], [cx + Math.cos(a) * r * 0.82, cz + Math.sin(a) * r * 0.82, 0.004]]);
+    }
+    sketch.path(spokes, { stroke: mix(PAL.paving, INK, 0.15), width: 0.5, strokeAlpha: 0.45, closed: false });
+    sketch.detail(0);
   }
 }
 
@@ -269,6 +304,10 @@ function eachSide(road, draw) {
 
 // ground: the ground model; bounds: the plate.
 export function paintGround(sketch, ground, { base }) {
+  if (ground.town) {
+    paintTownGround(sketch, ground.town);
+    return;
+  }
   paintWater(sketch, ground.canals, base.bounds);
   paintArches(sketch, ground.roads);
   paintRegions(sketch, ground);

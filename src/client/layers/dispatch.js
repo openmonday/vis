@@ -69,7 +69,8 @@ export function buildScene({ visible, results, style = DEFAULT_STYLE }) {
   paintCard(sketch, bounds, terrain ? canals : []);
   if (terrain) paintGround(sketch, results.ground, results);
   const details = visible.includes('details') ? paintDetails(results.details) : { movers: [], standers: [] };
-  const standers = [...(visible.includes('objects') ? paintObjects(results.objects, style) : []), ...details.standers];
+  const objects = visible.includes('objects') ? paintObjects(results.objects, style) : [];
+  const standers = [...objects, ...details.standers];
   paintShadows(sketch, standers.map(({ shadow }) => shadow).filter(Boolean));
   if (!terrain) for (const id of visible) if (GUIDES[id]) GUIDES[id](sketch, results[id]);
   return { flat: sketch.finish(), standers, movers: details.movers };

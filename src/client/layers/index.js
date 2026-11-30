@@ -5,7 +5,7 @@ import { buildGround } from './ground/model.js';
 import { buildObjects } from './objects/model.js';
 
 function groundFromObjects(objects, { base, boundaries }) {
-  return buildGround(objects.map(({ theme, type }) => ({ theme, type })), boundaries, base);
+  return buildGround(objects.map(({ theme, type, family }) => ({ theme, type, family })), boundaries, base);
 }
 
 // Draw order is build order. Each builder after base receives the previous result, a lookup of lower results (for
@@ -29,11 +29,12 @@ export function visibleLayers(top, order = ORDER) {
   return order.slice(0, index + 1);
 }
 
-export function buildLayers(top, summaries, mapping) {
+// options: { town }, a town template to lay the world out on (layers/base/town/fit.js); none for the city plan.
+export function buildLayers(top, summaries, mapping, options = {}) {
   const highest = visibleLayers(top).at(-1);
   let previous, results = {};
   for (const { id, build } of LAYERS) {
-    previous = id === 'base' ? build(summaries, mapping) : build(previous, results, summaries);
+    previous = id === 'base' ? build(summaries, mapping, options) : build(previous, results, summaries);
     results = { ...results, [id]: previous };
     if (id === highest) break;
   }

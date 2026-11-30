@@ -22,9 +22,21 @@ regions, roads) rather than a city of buildings.
 | `layers/ground/palette.js` | `assets/kit/city.js` — the ground palette (`PAL`) |
 | `layers/ground/render.js` | `assets/kit/city.js` — the water (`waterInk`, `waterRipples`): the wash along the banks, the light and dark ripples, the quay coping and its shadow on the water, the cut of the plate at the water (`paintSingaporeGround`, `paintGroundInk`) |
 | `layers/dispatch.js` | `assets/kit/city.js` — the printed base card (`stamp('ground')`, the slab and its contact shadow) |
+| `layers/details/boats.js` | `assets/kit/city.js` — `BOATS`: the moored boats' hull, sheer stripe, deck and cover |
+| `layers/ground/town.js` | `assets/kit/city.js` — `cityGround`: the order and inks of a real town's ground (green, water, pavements, roads, quays, markings) |
 
-The retained drawing core (`app/ink.js`, `app/sprites.js`) and the city plan (`layers/base/city/`) are this project's
-own code. They follow the conventions of the kit's projection (the same ink widths and shading) but copy none of its
+## Town templates
+
+`towns/*.json` are real towns, made from **OpenStreetMap** data by the Pocket City skill's own layout scripts
+(`fetch_osm.py`, `plot.py`, `prep.py`: no AI is involved in them), then cut down and scaled to world units by
+`scripts/town-from-scene.mjs`. `towns/portofino.json` and `towns/gion.json` are the skill's example scenes
+(`assets/examples/portofino`, `assets/examples/gion`).
+
+> Map data © OpenStreetMap contributors, available under the Open Database Licence (ODbL).
+> <https://www.openstreetmap.org/copyright>
+
+The retained drawing core (`app/ink.js`, `app/sprites.js`), the city plan (`layers/base/city/`) and the fitting of
+sessions to a town (`layers/base/town/`, `world/aggregate.js`) are this project's own code. They follow the conventions of the kit's projection (the same ink widths and shading) but copy none of its
 drawing loop.
 
 ## Licence

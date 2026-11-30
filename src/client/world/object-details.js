@@ -13,6 +13,16 @@ export function heightFor(impact) {
   return HEIGHT_MIN + ((impact - 1) / 4) * (HEIGHT_MAX - HEIGHT_MIN);
 }
 
+// The height of an Object that holds `count` sessions, the highest of them of `impact`: each doubling of the sessions
+// adds about one impact level, so a thread of five sessions stands a little over two levels above its best one.
+export const STOREY_GAIN = 1.0;
+export const OBJECT_HEIGHT_MAX = HEIGHT_MIN + ((5 + STOREY_GAIN * Math.log2(5) - 1) / 4) * (HEIGHT_MAX - HEIGHT_MIN);
+export function objectHeight(impact, count = 1) {
+  const level = heightFor(impact);
+  if (!Number.isInteger(count) || count < 1) throw new Error(`count must be a positive integer, got ${count}`);
+  return level + (STOREY_GAIN * Math.log2(count) / 4) * (HEIGHT_MAX - HEIGHT_MIN);
+}
+
 // The date range of a theme region: the earliest and latest date of its sessions.
 // Dates are YYYY-MM-DD, so string order is date order.
 export function dateRange(dates) {

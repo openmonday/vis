@@ -1,71 +1,56 @@
-// The themes' ink palettes: one colour family per theme, spread into the tones a printed drawing needs.
-// Pure: no canvas, no camera.
-import { shadeLightness } from '../../../../world/style.js';
-import { hslToHex } from '../../../../world/size.js';
-import { CERAMIC, DARK, INK, PALS, WOOD, mix } from '../../../../app/projection.js';
-import { SHEET_NAMES } from '../../../../app/sheets.js';
+// The ink palettes of the Objects, from their theme's colour family (world/families.js). Pure: no canvas, no camera.
+//
+// A building takes one of its family's facade tones (now and then a plain cream front instead), and everything else
+// from what the whole town shares: grey slate or terracotta roofs, cream trim, one glass. So the themes keep their
+// colours and the streets still read as one town. A tree takes its family's foliage and a second tone mixed in.
+// The date shade moves the colour only a little: earlier is a touch lighter, later a touch deeper.
+import { CERAMIC, INK, WOOD, mix } from '../../../../app/projection.js';
+import { SHARED } from '../../../../world/families.js';
+import { unitHash } from './building.js';
 
-// Wall treatments. A building picks one from its own seed, so neighbours of one theme still differ.
-// The kit's surface ramps (projection.js) supply the trim, frame and glass; only the wall hue is ours.
-const TREATMENTS = [
-  { facade: 'plaster', trim: CERAMIC.l, frame: CERAMIC.d },
-  { facade: 'painted', trim: mix(CERAMIC.m, PALS.mustard.l, 0.16), frame: CERAMIC.d },
-  { facade: 'brick', trim: mix(CERAMIC.m, PALS.tomato.l, 0.12), frame: DARK.l },
-  { facade: 'timber', trim: CERAMIC.m, frame: DARK.m },
-];
-const AWNINGS = [PALS.tomato.m, PALS.mint.m, PALS.mustard.m, PALS.cobalt.m];
-const GLASS = [PALS.mint.l, PALS.cobalt.l, PALS.blush.l, CERAMIC.m];
-const FASCIAS = [DARK.m, PALS.cobalt.d, PALS.mint.d, PALS.tomato.d, PALS.blush.d, PALS.mustard.d];
+const pick = (list, r) => list[Math.min(list.length - 1, Math.floor(r * list.length))];
 
-const pick = (list, n) => list[Math.abs(n) % list.length];
-
-// The date shade sets how late in its theme the session is: earlier is lighter, later is darker.
-function lightness(style, t) {
-  const shade = shadeLightness(style, t);
-  return 0.5 + (shade - 0.55) / (0.88 - 0.55) * 0.3; // 0.55..0.88 -> 0.50..0.80
+// t: the date shade, 0 for the region's earliest date and 1 for its latest.
+function aged(colour, t) {
+  const k = Math.min(1, Math.max(0, t)) - 0.5;
+  return k < 0 ? mix(colour, '#fffaf0', -k * 0.16) : mix(colour, '#6d5f58', k * 0.1);
 }
 
-export function buildingPalette(style, t, seed) {
-  const base = lightness(style, t);
-  // Neighbours of one theme still differ: the seed turns the wall a little and the roof a lot.
-  const l = base + (((seed >>> 13) % 7) - 3) * 0.014;
-  const treatment = pick(TREATMENTS, seed >>> 3);
-  const hue = style.hue + (((seed % 11) - 5) * 2.4);
-  const sat = style.saturation * 0.5;
-  const washed = treatment.facade === 'plaster' && (seed >>> 17) % 5 === 0;
-  const wall = hslToHex(washed ? hue + 18 : hue, washed ? sat * 0.2 : sat, washed ? l + 0.1 : treatment.facade === 'brick' ? l - 0.07 : l);
-  const roofHue = (seed >>> 19) % 3;
-  const roof = roofHue === 0
-    ? mix(hslToHex(hue + 12, sat * 0.8, l - 0.16), DARK.m, 0.52)
-    : roofHue === 1
-      ? mix(hslToHex(hue + 34, 0.34, l - 0.2), WOOD.d, 0.45)
-      : mix(hslToHex(hue + 12, sat * 0.8, l - 0.16), DARK.m, 0.3);
+export function buildingPalette(family, t, seed) {
+  const cream = unitHash(seed, 31) < 0.12;
+  // The main tone more often than the others, so a theme's colour shows through.
+  const r = unitHash(seed, 32);
+  const base = cream ? pick(SHARED.creams, unitHash(seed, 33)) : r < 0.4 ? family.walls[0] : pick(family.walls.slice(1), (r - 0.4) / 0.6);
+  const wall = aged(base, t);
+  const warm = unitHash(seed, 34) < family.warmRoofs;
+  const roof = warm ? pick(SHARED.warmRoofs, unitHash(seed, 35)) : pick(SHARED.greyRoofs, unitHash(seed, 35));
+  const shutter = family.shutter;
   return {
-    facade: treatment.facade,
     wall,
-    wallMat: { l: mix(wall, CERAMIC.l, 0.16), m: wall, d: mix(wall, DARK.l, 0.22) },
-    trim: treatment.trim,
-    frame: treatment.frame,
+    wallMat: { l: mix(wall, CERAMIC.l, 0.1), m: mix(wall, '#9a8a80', 0.05), d: mix(wall, '#6f6270', 0.22) },
+    trim: SHARED.trim,
+    frame: mix(wall, '#4f463f', 0.42),
     roof,
-    roofTex: pick(SHEET_NAMES, seed >>> 23), // kawara, pantile, slate, plain tiles or copper, by the seed
-    roofMat: { l: mix(roof, CERAMIC.l, 0.18), m: roof, d: mix(roof, INK, 0.3) },
-    stone: mix(wall, CERAMIC.d, 0.5),
-    door: mix(roof, WOOD.d, 0.3),
-    glass: pick(GLASS, seed >>> 5),
-    awning: pick(AWNINGS, seed >>> 7),
-    fascia: pick(FASCIAS, seed >>> 9),
-    ink: mix(wall, INK, 0.62),
+    roofTex: warm ? (unitHash(seed, 36) < 0.5 ? 'pantile' : 'kawara') : (unitHash(seed, 36) < 0.6 ? 'slate' : 'tile'),
+    roofMat: { l: mix(roof, CERAMIC.l, 0.22), m: roof, d: mix(roof, '#5a5058', 0.3) },
+    flatRoof: SHARED.flatRoof,
+    stone: mix(wall, CERAMIC.d, 0.45),
+    door: mix(shutter, WOOD.d, 0.35),
+    glass: mix(SHARED.glass, wall, 0.12),
+    awning: pick(family.awnings, unitHash(seed, 37)),
+    fascia: shutter,
+    ink: mix(wall, INK, 0.6),
   };
 }
 
-export function treePalette(style, t, seed) {
-  const l = lightness(style, t);
-  const leaf = hslToHex(style.hue, style.saturation * 0.62, l);
-  const alt = hslToHex(style.hue + 24, style.saturation * 0.5, l + 0.06);
+export function treePalette(family, t, seed) {
+  const leaf = aged(family.leaf, t);
+  const alt = aged(family.second, t);
+  const ramp = (c) => ({ l: mix(c, CERAMIC.l, 0.16), m: c, d: mix(c, '#3d4a3c', 0.32) });
   return {
-    leaf: { l: mix(leaf, CERAMIC.l, 0.14), m: leaf, d: mix(leaf, INK, 0.34) },
-    second: { l: mix(alt, CERAMIC.l, 0.14), m: alt, d: mix(alt, INK, 0.34) },
-    share: 0.2 + (Math.abs(seed >>> 11) % 30) / 100,
-    bark: mix(WOOD.d, leaf, 0.14),
+    leaf: ramp(leaf),
+    second: ramp(alt),
+    share: family.share + ((seed >>> 11) % 20) / 100 - 0.1,
+    bark: mix(WOOD.d, '#5d5048', 0.35),
   };
 }

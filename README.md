@@ -52,7 +52,7 @@ The client builds the world in five layers, each from the one below (`src/client
 2. **Boundaries**: each district's outline, and every piece of the street network labelled with the theme regions on its sides.
 3. **Objects**: one tree or building per session; a building on a street may keep a shop there.
 4. **Ground**: region colours, blocks and yards, roads by the road rule table, canals with quay walls, ponds, and bridges.
-5. **Details**: people and cars that travel the street network, and plantings (small trees and bushes that are not sessions).
+5. **Details**: people and cars that travel the street network, and boats in a real town's harbour. None of them is a session: every building and tree drawn holds one.
 
 Drawing is retained: each building and the whole ground are recorded once in world space (`app/ink.js`) and only projected by each paint. Trees are drawn to sprites that are reused across nearby views (`app/sprites.js`). While the camera stays still, the static world is cached as one frame, and each animation frame paints only the movers (`app/painter.js`).
 

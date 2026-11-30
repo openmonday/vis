@@ -10,3 +10,4 @@ export function paintObjects(records, styleName = DEFAULT_STYLE) {
   const crowns = crownsFor(records.filter((record) => record.type === 'tree').length);
   return records.map((record) => style.object(record, { crowns }));
 }
+

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { layerRows, themeRows, themeSwatch } from '../../../src/client/app/panel-rows.js';
+import { BUILDING_FAMILIES, TREE_FAMILIES } from '../../../src/client/world/families.js';
 
 describe('layerRows', () => {
   const order = ['base', 'boundaries', 'objects', 'ground', 'details'];
@@ -18,20 +19,22 @@ describe('layerRows', () => {
 });
 
 describe('themeSwatch', () => {
-  it('is round for trees and square for buildings, in a stable colour', () => {
-    expect(themeSwatch('Gardening', 'tree').shape).toBe('round');
-    expect(themeSwatch('Books', 'building').shape).toBe('square');
-    expect(themeSwatch('Books', 'building').colour).toMatch(/^#[0-9a-f]{6}$/);
-    expect(themeSwatch('Books', 'building')).toEqual(themeSwatch('Books', 'building'));
+  it('is round for trees and square for buildings, in the family\'s main colour', () => {
+    expect(themeSwatch(TREE_FAMILIES[0], 'tree')).toEqual({ colour: TREE_FAMILIES[0].leaf, shape: 'round' });
+    expect(themeSwatch(BUILDING_FAMILIES[0], 'building')).toEqual({ colour: BUILDING_FAMILIES[0].walls[0], shape: 'square' });
+  });
+
+  it('is grey for a theme with no family', () => {
+    expect(themeSwatch(undefined, null).colour).toMatch(/^#[0-9a-f]{6}$/);
   });
 });
 
 describe('themeRows', () => {
   const points = [
-    { theme: 'Gardening', type: 'tree' },
-    { theme: 'Gardening', type: 'tree' },
+    { theme: 'Gardening', type: 'tree', family: TREE_FAMILIES[1] },
+    { theme: 'Gardening', type: 'tree', family: TREE_FAMILIES[1] },
     { theme: 'Cooking', type: null },
-    { theme: 'Books', type: 'building' },
+    { theme: 'Books', type: 'building', family: BUILDING_FAMILIES[2] },
   ];
   const centroids = [
     { label: 'Cooking', count: 1, x: 0, z: 0 },
@@ -51,7 +54,7 @@ describe('themeRows', () => {
   it('gives each row its count, swatch and district', () => {
     const [gardening] = themeRows({ points, centroids, districts });
     expect(gardening).toEqual({
-      label: 'Gardening', count: 2, swatch: themeSwatch('Gardening', 'tree'), rect: { minX: 4, maxX: 8, minZ: 0, maxZ: 2 },
+      label: 'Gardening', count: 2, swatch: themeSwatch(TREE_FAMILIES[1], 'tree'), rect: { minX: 4, maxX: 8, minZ: 0, maxZ: 2 },
     });
   });
 });

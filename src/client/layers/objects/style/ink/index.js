@@ -72,24 +72,37 @@ export function treeStander({ key, x, z, h, seed, palette, crowns = FULL_CROWN, 
 }
 
 // crowns: the crown budget's share for a tree ({ count, scale }, from crowns.js); the full crown when none is given.
-export function inkObject({ id, type, style, height, shade, x, z, turn = 0, use = null, toRoad = null, name = null }, { crowns = FULL_CROWN } = {}) {
+// The Object's own fields go on the stander too (`object`), so the page can find which Object is under the pointer.
+export function inkObject(record, { crowns = FULL_CROWN } = {}) {
+  const stander = inkStander(record, { crowns });
+  stander.object = record.id;
+  return stander;
+}
+
+function inkStander({ id, type, family, height, shade, x, z, turn = 0, use = null, toRoad = null, name = null, footprint = null, landmark = false, pitched = false }, { crowns }) {
   const variant = variantFor(id);
   const h = height * variant.scale;
 
   if (type === 'tree') {
-    const palette = treePalette(style, shade, variant.seed);
+    const palette = treePalette(family, shade, variant.seed);
     return treeStander({ key: `object:${id}`, x, z, h, seed: variant.seed, palette, crowns });
   }
 
   if (type === 'building') {
     const p = buildingParams(h, variant);
-    const ring = outlineRing(outlineKind(id), p.w, p.d, variant.seed);
+    // The plan reserved the footprint; the building fills it (a landmark's is wider than its height alone makes it).
+    const w = footprint?.w ?? p.w, d = footprint?.d ?? p.d;
+    const ring = landmark ? outlineRing('rect', w, d, variant.seed) : outlineRing(outlineKind(id), w, d, variant.seed);
     const frame = frameOf({ x, z, turn });
     const corners = ring.map(([a, b]) => frame.W([a, b, 0]));
     // The roof kind (building.js) decides the wall height: a pitched roof sits on the full wall, a flat one on a parapet.
-    const roof = roofKind(ring, variant.seed);
-    const wallH = roof === 'flat' ? h - 0.03 : p.wallH;
-    const palette = buildingPalette(style, shade, variant.seed);
+    // A landmark always has a hipped roof.
+    const kind = roofKind(ring, variant.seed);
+    const roof = landmark ? 'hipped' : pitched && kind === 'flat' ? (variant.seed & 1 ? 'hipped' : 'gabled') : kind;
+    // A pitched roof rises at about thirty degrees from its eaves, so a wide building gets a low roof, not a pyramid.
+    const roofH = Math.min(h - p.wallH, (Math.min(w, d) / 2) * 0.58);
+    const wallH = roof === 'flat' ? h - 0.03 : h - roofH;
+    const palette = buildingPalette(family, shade, variant.seed);
     const ground = corners.map(([a, b]) => [a, b]);
     return modelStander({
       key: `object:${id}`,
@@ -98,7 +111,7 @@ export function inkObject({ id, type, style, height, shade, x, z, turn = 0, use 
       shadow: groundShadow(ground, roof === 'flat' ? wallH : wallH + (h - wallH) * 0.6),
       record: (sketch) => buildingSketch(sketch, {
         ring, wallH, roofH: h - wallH, P: palette, frame, seed: variant.seed,
-        roof, cols: variant.cols, use, toRoad, name, roofTex: palette.roofTex,
+        roof, cols: variant.cols, use, toRoad, name, roofTex: palette.roofTex, landmark,
       }),
     });
   }

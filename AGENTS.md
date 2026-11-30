@@ -37,7 +37,8 @@ Read `README.md` first. It holds the settled decisions and the open questions.
     - `sheets.js`: the surface textures for roofs and paving. Ported; see NOTICE.md.
     - `camera.js`: orbit, pan and zoom. `hud.js`: the panel controls.
   - `data/`: reads and checks the summaries and the mapping file.
-  - `world/`: shared pure model: style, Object details, types, size, hashing, and text order.
+  - `world/`: shared pure model: style, Object details, types, size, hashing, and text order. `aggregate.js` joins
+    sessions into Objects; `families.js` gives each theme its colour family.
   - `layers/`: one folder per layer. Each holds `model.js` (pure data) and `render.js` (records the result into a
     sketch). `index.js` builds the layer stack; `dispatch.js` builds the scene the painter draws.
     - `base/`: the layout. `base/city/` is the city plan: `treemap.js` tiles the rectangle with one district per theme
@@ -51,7 +52,10 @@ Read `README.md` first. It holds the settled decisions and the open questions.
     - `ground/`: the ground print: region colours, blocks and yards, roads by the road rule table, canals with quay walls,
       ponds, and bridges. `palette.js` and `road-rules.js` are its tables.
     - `details/`: the moving people and cars (`model.js` plans their routes, `figures.js` and `vehicles.js` draw them),
-      and the still plantings (`plantings.js`).
+      and, on a real town, its harbour boats (`town.js`, `boats.js`).
+    - `base/town/`: laying the world out on a real town: `crop.js` cuts a window of a template, `choose.js` picks the
+      town and window that fit the sessions, `fit.js` places one Object on every building and tree.
+  - `towns/`: the real-town templates (OpenStreetMap, made by `scripts/town-from-scene.mjs`) and `loadTown`.
   - `NOTICE.md`: credits the drawing kit the ink style is ported from, and its licence.
 - `scripts/`: developer tooling. It holds the Vite data plugin and the comparison scripts. It is neither page code nor tests.
 - `tests/pipeline/` and `tests/client/`: tests, mirroring `src/`.

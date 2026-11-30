@@ -1,4 +1,4 @@
-import { buildPlantings } from './plantings.js';
+import { buildTownDetails } from './town.js';
 
 // Pure route planning for the moving details: the cars and people that travel the street network.
 //
@@ -212,13 +212,15 @@ function moversOf(lanes, config, random) {
   return details;
 }
 
-// Layer L4: { movers, plantings }. The movers travel the roads (above); the plantings stand still (plantings.js).
+// Layer L4: { movers, plantings }. The movers travel the roads (above). There are no plantings: every tree drawn
+// holds a session, so a tree that is only decoration would be one the reader could not open.
 export function buildDetails({ roads }, { base }, random = Math.random) {
+  if (base.town) return buildTownDetails(base.town, random);
   const { bounds } = base;
   const span = Math.max(1, bounds.maxX - bounds.minX, bounds.maxZ - bounds.minZ);
   const network = networkOf(roads, span * 1e-6);
   return {
     movers: [CAR, PERSON].flatMap((config) => moversOf(lanesOf(network, config), config, random)),
-    plantings: buildPlantings(base),
+    plantings: [],
   };
 }

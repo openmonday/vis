@@ -87,7 +87,7 @@ function spatialGrid(cell) {
 
 // rect, sides, seed: as planBlocks. items: [{ id, w }], the trees. Returns { ok: true, placements, paths, ponds } or
 // { ok: false, missing } with the number of trees that found no room.
-export function planPark({ rect, sides, items, seed }) {
+export function planPark({ rect, sides, items, seed, focus = null }) {
   const random = seededRandom(seed);
   const width = rect.maxX - rect.minX;
   const height = rect.maxZ - rect.minZ;
@@ -101,7 +101,14 @@ export function planPark({ rect, sides, items, seed }) {
   if (lengthV >= PARK_PATH_MIN * 1.4) paths.push(windingPath(rect, sides, along === 'x' ? 'z' : 'x', Math.min(lengthU * 0.1, 0.7)));
   const ponds = width * height >= POND_AREA && lengthV >= 6 ? [pondOf(rect, along, paths.length ? swing : 0, random)] : [];
 
-  const centre = { x: (rect.minX + rect.maxX) / 2, z: (rect.minZ + rect.maxZ) / 2 };
+  // The wood grows from a point between the park's middle and the side nearest the centre of the city, so the oldest
+  // and largest trees stand toward the town and the open lawn is left at the far edge.
+  const middle = { x: (rect.minX + rect.maxX) / 2, z: (rect.minZ + rect.maxZ) / 2 };
+  const toward = focus
+    ? { x: Math.max(rect.minX + width * 0.3, Math.min(rect.maxX - width * 0.3, focus.x)),
+      z: Math.max(rect.minZ + height * 0.3, Math.min(rect.maxZ - height * 0.3, focus.z)) }
+    : middle;
+  const centre = { x: (middle.x + toward.x) / 2, z: (middle.z + toward.z) / 2 };
   const widest = Math.max(...items.map(({ w }) => w));
   const grid = spatialGrid(widest * TREE_SPACING + EPS);
   const placed = [];
@@ -117,7 +124,9 @@ export function planPark({ rect, sides, items, seed }) {
   // Grown from the middle: of the free spots, the one nearest the centre (in the park's own proportions) wins, with a
   // little randomness so the edge of the wood is ragged.
   const score = (x, z) => Math.hypot((x - centre.x) / width, (z - centre.z) / height) + random() * 0.08;
-  const ordered = [...items].sort((a, b) => b.w - a.w || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  // The best trees first, so they take the ground nearest where the wood starts.
+  const ordered = [...items].sort((a, b) => (b.score ?? 0) - (a.score ?? 0) || b.w - a.w
+    || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   let lost = 0;
   const placements = [];
   for (const item of ordered) {

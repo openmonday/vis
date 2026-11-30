@@ -121,8 +121,16 @@ function share(segments, items) {
 
 // The building positions along one segment: the row is centred, with the spare length shared out as air between the
 // buildings, up to MAX_SPREAD each.
-function placeRow(segment) {
-  const { origin, along, inward, length, items } = segment;
+function placeRow(segment, focus = null) {
+  const { origin, along, inward, length } = segment;
+  // The items come best first; the row starts at whichever end lies nearer the focus.
+  let items = segment.items;
+  if (focus) {
+    const far = { x: origin.x + along.x * length, z: origin.z + along.z * length };
+    if (Math.hypot(far.x - focus.x, far.z - focus.z) < Math.hypot(origin.x - focus.x, origin.z - focus.z)) {
+      items = [...items].reverse();
+    }
+  }
   const slack = length - segment.used;
   const extra = items.length > 1 ? Math.min(MAX_SPREAD, slack / (items.length + 1)) : 0;
   let s = (slack - extra * (items.length - 1)) / 2;
@@ -188,14 +196,135 @@ function cutDistrict(F, sides, rows, rowDepth, widest, minWidth, seed) {
   return { segments, blocks, streets };
 }
 
+
+// The middle of a row's ground.
+const middleOf = ({ origin, along, inward, length, depth }) => ({
+  x: origin.x + along.x * length / 2 + inward.x * Math.min(depth, 1) / 2,
+  z: origin.z + along.z * length / 2 + inward.z * Math.min(depth, 1) / 2,
+});
+
+// The rows nearest the focus first, so the best items take the frontage nearest the centre of the city.
+function byFocus(segments, focus) {
+  if (!focus) return segments;
+  const distance = segments.map((segment) => {
+    const m = middleOf(segment);
+    return Math.hypot(m.x - focus.x, m.z - focus.z);
+  });
+  return segments.map((segment, i) => [segment, distance[i], i])
+    .sort((a, b) => a[1] - b[1] || a[2] - b[2]).map(([segment]) => segment);
+}
+
+// Items best first: by score, then by date and ID so the order is the same on every run.
+const byScore = (a, b) => (b.score ?? 0) - (a.score ?? 0) || (a.date ?? '').localeCompare(b.date ?? '') || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+
+// The best way to cut one area into blocks for rows `rowDepth` deep: the cut with the most frontage for its ground.
+function bestCut(rect, sides, rowDepth, widest, minWidth, seed) {
+  const lane = ROADS.lane.width;
+  let best = null;
+  for (const F of [frameOf(rect), frameOf(rect, true)]) {
+    const most = Math.max(1, Math.floor((F.lengthV + lane) / (rowDepth + lane)));
+    for (let rows = 1; rows <= most; rows++) {
+      const cut = cutDistrict(F, sides, rows, rowDepth, widest, minWidth, seed);
+      if (!cut) continue;
+      const capacity = cut.segments.reduce((sum, { length }) => sum + length, 0);
+      const areaOf = (r) => (r ? (r.maxX - r.minX) * (r.maxZ - r.minZ) : 0);
+      const lost = cut.blocks.reduce((sum, { yard }) => sum + areaOf(yard), 0);
+      const score = capacity - 0.08 * lost;
+      if (!best || score > best.score) best = { ...cut, capacity, score };
+    }
+  }
+  return best;
+}
+
+// The square a plaza of `size` takes in the middle of a rectangle, and the lanes round it. The rest of the rectangle
+// is cut into four areas that turn round the plaza like the sails of a windmill, each joined to the plaza by a lane
+// that runs on to the district's edge. Returns null when the rectangle is too small to keep a ring of blocks round it.
+export function plazaFrame(rect, sides, size, least) {
+  const lane = ROADS.lane.width;
+  const cx = (rect.minX + rect.maxX) / 2, cz = (rect.minZ + rect.maxZ) / 2;
+  const half = size / 2;
+  // The centrelines of the lanes round the plaza.
+  const ring = { minX: cx - half - lane / 2, maxX: cx + half + lane / 2, minZ: cz - half - lane / 2, maxZ: cz + half + lane / 2 };
+  const room = Math.min(ring.minX - rect.minX, rect.maxX - ring.maxX, ring.minZ - rect.minZ, rect.maxZ - ring.maxZ) - lane / 2;
+  if (room < least) return null;
+  const h = lane / 2;
+  const reach = (side) => sides[side].reach;
+  const inner = { reach: h, water: false, ring: false };
+  const areas = [
+    { rect: { minX: rect.minX, maxX: ring.maxX - h, minZ: rect.minZ, maxZ: ring.minZ - h },
+      sides: { ...sides, maxX: inner, maxZ: inner } },
+    { rect: { minX: ring.maxX + h, maxX: rect.maxX, minZ: rect.minZ, maxZ: ring.maxZ - h },
+      sides: { ...sides, minX: inner, maxZ: inner } },
+    { rect: { minX: ring.minX + h, maxX: rect.maxX, minZ: ring.maxZ + h, maxZ: rect.maxZ },
+      sides: { ...sides, minX: inner, minZ: inner } },
+    { rect: { minX: rect.minX, maxX: ring.minX - h, minZ: ring.minZ + h, maxZ: rect.maxZ },
+      sides: { ...sides, maxX: inner, minZ: inner } },
+  ];
+  const corner = (x, z) => ({ x, z });
+  const streets = [
+    // the ring
+    { kind: 'lane', path: [corner(ring.minX, ring.minZ), corner(ring.maxX, ring.minZ), corner(ring.maxX, ring.maxZ),
+      corner(ring.minX, ring.maxZ), corner(ring.minX, ring.minZ)] },
+    // the four sails' joints, out to the roads round the district
+    { kind: 'lane', path: [corner(ring.maxX, ring.minZ), corner(ring.maxX, rect.minZ - reach('minZ'))] },
+    { kind: 'lane', path: [corner(ring.maxX, ring.maxZ), corner(rect.maxX + reach('maxX'), ring.maxZ)] },
+    { kind: 'lane', path: [corner(ring.minX, ring.maxZ), corner(ring.minX, rect.maxZ + reach('maxZ'))] },
+    { kind: 'lane', path: [corner(ring.minX, ring.minZ), corner(rect.minX - reach('minX'), ring.minZ)] },
+  ];
+  const square = { minX: cx - half, maxX: cx + half, minZ: cz - half, maxZ: cz + half };
+  return { square, areas, streets };
+}
+
+// A district of blocks round a plaza (plazaFrame). Each of the four areas is cut on its own, and the items are shared
+// over all their rows together, best first to the rows nearest the focus, which lie round the plaza.
+function planAroundPlaza({ rect, sides, items, seed, focus, plaza }) {
+  const rowDepth = Math.max(...items.map(({ d }) => d)) + SETBACK;
+  const widest = Math.max(...items.map(({ w }) => w));
+  const minWidth = Math.min(...items.map(({ w }) => w));
+  const frame = plazaFrame(rect, sides, plaza, rowDepth);
+  if (!frame) return null;
+  const segments = [];
+  const blocks = [];
+  const streets = [...frame.streets];
+  frame.areas.forEach((area, k) => {
+    const cut = bestCut(area.rect, area.sides, rowDepth, widest, minWidth, seed + k * 7919);
+    if (!cut) {
+      // Too narrow for a row of buildings: a small garden.
+      blocks.push({ rect: area.rect, yard: area.rect });
+      return;
+    }
+    segments.push(...cut.segments);
+    blocks.push(...cut.blocks);
+    streets.push(...cut.streets);
+  });
+  const demand = items.reduce((sum, { w }) => sum + w + HOUSE_GAP, 0);
+  const ranked = byFocus(segments, focus);
+  const lost = share(ranked, [...items].sort(byScore));
+  if (lost.length) return { ok: false, missing: lost.reduce((sum, { w }) => sum + w + HOUSE_GAP, 0) };
+  const capacity = segments.reduce((sum, { length }) => sum + length, 0);
+  return {
+    ok: true,
+    placements: ranked.flatMap((segment) => placeRow(segment, focus)),
+    blocks,
+    streets,
+    plazas: [frame.square],
+    fill: demand / capacity,
+  };
+}
+
 // rect: the district's rectangle; sides: what lies beyond each of its edges (treemap.js); items: [{ id, w, d }] in the
 // order they should stand; seed: the district's own number.
 // Every way of cutting the district is tried (rows along either side, one row of blocks up to as many as fit), and
 // of those that place every item, the one that leaves the least frontage and the least ground empty wins.
 // Returns { ok: true, placements, blocks, streets, fill } when every item has a place, fill being the share of the
 // frontage the buildings take; or { ok: false, missing } with the least total width that found no room.
-export function planBlocks({ rect, sides, items, seed }) {
+export function planBlocks({ rect, sides, items, seed, focus = null, plaza = 0 }) {
+  if (plaza > 0) {
+    const around = planAroundPlaza({ rect, sides, items, seed, focus, plaza });
+    if (around) return around;
+  }
   const lane = ROADS.lane.width;
+  const ranked = [...items].sort(byScore);
   const rowDepth = Math.max(...items.map(({ d }) => d)) + SETBACK;
   const widest = Math.max(...items.map(({ w }) => w));
   const minWidth = Math.min(...items.map(({ w }) => w));
@@ -209,7 +338,8 @@ export function planBlocks({ rect, sides, items, seed }) {
     for (let rows = 1; rows <= most; rows++) {
       const cut = cutDistrict(F, sides, rows, rowDepth, widest, minWidth, seed);
       if (!cut) continue;
-      const lost = share(cut.segments, items);
+      const ordered = byFocus(cut.segments, focus);
+      const lost = share(ordered, ranked);
       if (lost.length) {
         missing = Math.min(missing, lost.reduce((sum, { w }) => sum + w + HOUSE_GAP, 0));
         continue;
@@ -221,10 +351,12 @@ export function planBlocks({ rect, sides, items, seed }) {
       const areaOf = (r) => (r ? (r.maxX - r.minX) * (r.maxZ - r.minZ) : 0);
       const built = cut.blocks.reduce((sum, { rect: r, yard }) => sum + areaOf(r) - 0.5 * areaOf(yard), 0) / area;
       const score = fill * built;
-      if (!best || score > best.score) best = { ...cut, fill, score, placements: cut.segments.flatMap(placeRow) };
+      if (!best || score > best.score) {
+        best = { ...cut, fill, score, placements: ordered.flatMap((segment) => placeRow(segment, focus)) };
+      }
     }
   }
   if (!best) return { ok: false, missing };
   const { placements, blocks, streets, fill } = best;
-  return { ok: true, placements, blocks, streets, fill };
+  return { ok: true, placements, blocks, streets, plazas: [], fill };
 }
