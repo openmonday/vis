@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { areaOf, footprintOf } from '../../../../src/client/layers/base/footprint.js';
-import { buildingParams, treeParams, variantFor } from '../../../../src/client/world/size.js';
+import { buildingParams, treeParams, variantFor } from '../../../../src/client/core/size.js';
 
 describe('footprintOf', () => {
   it('is the tree width square for a tree, from the same size function as the page', () => {

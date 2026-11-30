@@ -1,8 +1,8 @@
-// Draws the theme palette (src/client/world/palette.js) to an HTML page: each entry's date ramp, earliest to latest,
+// Draws the theme palette (src/client/core/palette.js) to an HTML page: each entry's date ramp, earliest to latest,
 // with the roof tone it gives. Developer tooling.
 //   node scripts/palette-preview.mjs <out.html>
 import { writeFileSync } from 'node:fs';
-import { THEME_COLOURS, tone } from '../src/client/world/palette.js';
+import { THEME_COLOURS, tone } from '../src/client/core/palette.js';
 
 const steps = [0, 0.25, 0.5, 0.75, 1];
 const cell = (c, label = '') => `<div class="c" style="background:${c}" title="${c}">${label}</div>`;

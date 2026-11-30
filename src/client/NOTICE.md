@@ -8,20 +8,20 @@ regions, roads) rather than a city of buildings.
 
 | in this repository | from Pocket City |
 | --- | --- |
-| `app/projection.js` | `assets/kit/projection.js` — the projection, shading, ink and shape primitives (`P`, `pd`, `shape`, `edge`, `box`, `cyl`, `loft`, `hull`, `castShadow`, `tone`, `mix`, `soft`, the palettes) |
-| `app/markup.js` | `assets/kit/painter.js` — `compileInk`, `paintOps` |
-| `app/order.js` | `assets/kit/painter.js` — the depth sort of the standing parts |
-| `app/sheets.js` | `assets/kit/city.js` — `paintSheet`, the surface textures of roofs and paving (`drawSheetTile`) |
-| `app/camera.js` | `assets/page.js` — the orbit, the pitch clamp and the opening angle |
-| `layers/objects/style/ink/building.js` | `assets/kit/city.js` — the elevation vocabulary: storey bands, framed windows with a glint, shopfront, awning, gabled and flat roofs, tiles, chimney |
-| `layers/objects/style/ink/tree.js` | `assets/kit/models.js`, `assets/kit/foliage.js` — the tree forms, the leaf sprays and the trunk |
-| `layers/objects/style/ink/palette.js` | `assets/kit/city.js` — the surface ramps the kit's elevations are painted with |
+| `render/projection.js` | `assets/kit/projection.js` — the projection, shading, ink and shape primitives (`P`, `pd`, `shape`, `edge`, `box`, `cyl`, `loft`, `hull`, `castShadow`, `tone`, `mix`, `soft`, the palettes) |
+| `render/markup.js` | `assets/kit/painter.js` — `compileInk`, `paintOps` |
+| `render/order.js` | `assets/kit/painter.js` — the depth sort of the standing parts |
+| `render/sheets.js` | `assets/kit/city.js` — `paintSheet`, the surface textures of roofs and paving (`drawSheetTile`) |
+| `ui/camera.js` | `assets/page.js` — the orbit, the pitch clamp and the opening angle |
+| `layers/objects/ink/building.js` | `assets/kit/city.js` — the elevation vocabulary: storey bands, framed windows with a glint, shopfront, awning, gabled and flat roofs, tiles, chimney |
+| `layers/objects/ink/tree.js` | `assets/kit/models.js`, `assets/kit/foliage.js` — the tree forms, the leaf sprays and the trunk |
+| `layers/objects/ink/palette.js` | `assets/kit/city.js` — the surface ramps the kit's elevations are painted with |
 | `layers/details/vehicles.js` | `assets/kit/models.js` — the mesh helpers (`vNewell`, `vLoft`, `vBox`, `vDet`, `vRing`), `CAR_TYPES`, `drawVehicle`, `vClip` |
 | `layers/details/figures.js` | `assets/kit/streetFigures.js`, `assets/kit/models.js`, `assets/kit/city.js` — `pfig`, `pstick`, `ball`, the head and dress shapes, `pedestrian`, the skin and clothing palettes |
 | `layers/details/render.js` | `assets/kit/streetFigures.js` — `carDraw`, the sorting of the small parts |
 | `layers/ground/palette.js` | `assets/kit/city.js` — the ground palette (`PAL`) |
 | `layers/ground/render.js` | `assets/kit/city.js` — the water (`waterInk`, `waterRipples`): the wash along the banks, the light and dark ripples, the quay coping and its shadow on the water, the cut of the plate at the water (`paintSingaporeGround`, `paintGroundInk`) |
-| `layers/dispatch.js` | `assets/kit/city.js` — the printed base card (`stamp('ground')`, the slab and its contact shadow) |
+| `layers/scene.js` | `assets/kit/city.js` — the printed base card (`stamp('ground')`, the slab and its contact shadow) |
 | `layers/details/boats.js` | `assets/kit/city.js` — `BOATS`: the moored boats' hull, sheer stripe, deck and cover |
 | `layers/ground/town.js` | `assets/kit/city.js` — `cityGround`: the order and inks of a real town's ground (green, water, pavements, roads, quays, markings) |
 
@@ -36,8 +36,8 @@ and prepared the same way.
 > Map data © OpenStreetMap contributors, available under the Open Database Licence (ODbL).
 > <https://www.openstreetmap.org/copyright>
 
-The retained drawing core (`app/ink.js`, `app/sprites.js`), the city plan (`layers/base/city/`) and the fitting of
-sessions to a town (`layers/base/town/`, `world/aggregate.js`) are this project's own code. They follow the conventions of the kit's projection (the same ink widths and shading) but copy none of its
+The retained drawing core (`render/ink.js`, `render/sprites.js`), the city plan (`layers/base/city/`) and the fitting of
+sessions to a town (`layers/base/town/`, `core/aggregate.js`) are this project's own code. They follow the conventions of the kit's projection (the same ink widths and shading) but copy none of its
 drawing loop.
 
 ## Licence

@@ -1,6 +1,6 @@
 // The ground area of one Object: its footprint. Browser-safe: no DOM, no node modules. The sizes come from the same
 // functions the page builds the Object with (forms.js), so a region's area matches the Objects it holds.
-import { buildingParams, treeParams, variantFor } from '../../world/size.js';
+import { buildingParams, treeParams, variantFor } from '../../core/size.js';
 
 // Footprint of the Object the page would build for a type, a height and a session ID: { w, d }.
 // A theme with no usable type gets the placeholder box (forms.js placeholderForm).

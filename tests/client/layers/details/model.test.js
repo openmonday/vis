@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildDetails, routeAt } from '../../../../src/client/layers/details/model.js';
-import { seededRandom } from '../../../../src/client/world/hash.js';
+import { seededRandom } from '../../../../src/client/core/hash.js';
 
 describe('buildDetails', () => {
   const town = {

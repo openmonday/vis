@@ -3,7 +3,7 @@
 // The sessions are one distribution (how many themes of each kind, how many sessions in each), a town is another (how
 // many buildings and trees, where). They never match, and the sessions bend to fit: every building of the town holds
 // at least one session, so a town may have no more buildings than there are sessions of building themes; sessions
-// are joined into Objects (world/aggregate.js groupToCount) until there is one per building. Trees bend both ways:
+// are joined into Objects (core/aggregate.js groupToCount) until there is one per building. Trees bend both ways:
 // a wood is thinned to as many trees as there are sessions to hold, and sessions are joined when there are more.
 //
 // Among the windows that can be fitted, the best shows as much of its town as it can (a whole town is the best

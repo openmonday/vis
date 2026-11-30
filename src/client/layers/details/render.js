@@ -2,7 +2,7 @@
 // These are not session Objects. The movers are placed by the details model and move along their routes over time;
 // each is a live stander: the painter asks where it stands now (place) to order it, then paints it at that pose. The
 // boats of a real town's harbour stand still, drawn from a retained model.
-import { drawNow } from '../../app/ink.js';
+import { drawNow } from '../../render/ink.js';
 import { BODY_COLOURS, CAR_KINDS, M, carDraw, carFootprint, makeCar } from './vehicles.js';
 import { dressed, pedestrian, walkerFootprint } from './figures.js';
 import { routeAt } from './model.js';

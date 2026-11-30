@@ -9,7 +9,7 @@
 //
 // Inside a region the Objects are dealt out by rank: the most important takes the largest place nearest the
 // region's middle, and so down, so size and centrality both say the same thing.
-import { compareText } from '../../../world/text.js';
+import { compareText } from '../../../core/text.js';
 
 const ROUNDS = 16;
 const HOLD = 0.5;   // how far the heaviest theme's centre is held toward the town's centre each round

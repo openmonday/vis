@@ -6,22 +6,21 @@
 //
 // Hovering an Object shows its date and summary beside the pointer; clicking it opens its Q&A exchanges in a sheet on
 // the right. A press that moves more than a few pixels is a drag, never a click.
-import { createPainter } from './app/painter.js';
-import { createInspector, createNote } from './app/inspector.js';
-import { SLOP, isClick } from './app/pick.js';
-import { makeCameraRig } from './app/camera.js';
-import { paintPaper } from './app/paper.js';
-import { fitScale, setViewport, viewOf } from './app/projection.js';
-import { project } from './app/ink.js';
-import { createRegionLabels } from './app/labels.js';
-import { coveredInsets, createPanel, describeProblems, listInto } from './app/hud.js';
-import { layerRows, themeRows } from './app/panel-rows.js';
+import { createPainter } from './render/painter.js';
+import { createInspector, createNote } from './ui/inspector.js';
+import { SLOP, isClick } from './ui/pick.js';
+import { makeCameraRig } from './ui/camera.js';
+import { paintPaper } from './render/paper.js';
+import { fitScale, setViewport, viewOf } from './render/projection.js';
+import { project } from './render/ink.js';
+import { createRegionLabels } from './ui/labels.js';
+import { coveredInsets, createPanel, describeProblems, listInto } from './ui/panel.js';
+import { layerRows, themeRows } from './ui/panel-rows.js';
 import { readWorldData } from './data/read.js';
 import { loadTown } from './towns/index.js';
-import { buildScene } from './layers/dispatch.js';
+import { buildScene } from './layers/scene.js';
 import { setDetailTime } from './layers/details/render.js';
 import { buildLayers, DEFAULT_LAYER, LAYER_ORDER, visibleLayers } from './layers/index.js';
-import { DEFAULT_STYLE } from './layers/objects/style/index.js';
 
 const $ = (id) => document.getElementById(id);
 const FLIGHT_MS = 700;
@@ -124,7 +123,7 @@ async function main() {
     results = buildLayers(view, summaries, mapping, { town });
     labels.set(results.base.centroids);
     legend(results.base.points);
-    scene = buildScene({ visible: visibleLayers(view), results, style: DEFAULT_STYLE });
+    scene = buildScene({ visible: visibleLayers(view), results });
     // Objects are shown only from the objects layer up; below it nothing can be hovered or opened.
     objectsById = new Map(visibleLayers(view).includes('objects') ? (results.objects ?? []).map((record) => [record.id, record]) : []);
     setHover(null);

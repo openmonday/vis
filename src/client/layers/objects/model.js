@@ -1,5 +1,5 @@
-import { dateRange, dateShade } from '../../world/object-details.js';
-import { shopNameFor, useFor } from '../../world/use.js';
+import { dateRange, dateShade } from '../../core/encode.js';
+import { shopNameFor, useFor } from '../../core/use.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 // The mean of the sessions' dates, as a date.
@@ -10,7 +10,7 @@ function middleDate(sessions = [], fallback) {
 }
 
 // Layer L2: one Object per base point, of the type its theme maps to. An Object may hold several sessions of one
-// topic (world/aggregate.js); it carries them all, so the page can show them. The plan already stood every building
+// topic (core/aggregate.js); it carries them all, so the page can show them. The plan already stood every building
 // on a street, facing it (base point `turn` and `toRoad`); a building with a street side takes a use that may keep a
 // shop there, and its shop name is one of its sessions' keywords. Trees stand upright.
 export function buildObjects({ base }) {

@@ -2,8 +2,8 @@
 // and roads, as the town's own polygons, in the inks of the pocket-city kit. Recorded once into the flat
 // sketch, like the rest of the ground. Order, bottom up: green, water and its shade under the quay, sand, pavements and
 // squares, paths, roads, quays, then the road markings.
-import { INK, mix } from '../../app/projection.js';
-import { hashString, seededRandom } from '../../world/hash.js';
+import { INK, mix } from '../../render/projection.js';
+import { hashString, seededRandom } from '../../core/hash.js';
 import { PAL } from './palette.js';
 
 const GREENS = {

@@ -1,9 +1,9 @@
 // A small boat moored in the harbour of a real town: a hull with a painted stripe along its sheer, and either an open
 // deck with thwarts or a canvas cover. Not a session. Ported, simplified, from the pocket-city kit's boats (city.js:
 // BOATS; PolyForm Noncommercial 1.0.0, April Zhu); see NOTICE.md. Sizes are world units (M = 0.16 to the metre).
-import { mix, norm, soft, tone } from '../../app/projection.js';
-import { groundShadow } from '../../app/projection.js';
-import { modelStander } from '../objects/style/ink/index.js';
+import { mix, norm, soft, tone } from '../../render/projection.js';
+import { groundShadow } from '../../render/projection.js';
+import { modelStander } from '../objects/ink/index.js';
 
 const M = 0.16;
 const HULLS = ['#f3efe4', '#f3efe4', '#2f5f8a', '#b8483b', '#3f7a5c', '#f3efe4'];

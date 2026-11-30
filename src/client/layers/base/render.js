@@ -1,6 +1,6 @@
 // Draws the base layer into the flat sketch: the Objects as points in their theme's colour, sized by impact, and each
 // theme region's centroid.
-import { CAM_K, INK, PALS } from '../../app/projection.js';
+import { CAM_K, INK, PALS } from '../../render/projection.js';
 import { POINT_RADII } from './model.js';
 
 export function paintBase(sketch, { points, centroids }) {

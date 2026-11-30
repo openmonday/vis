@@ -47,7 +47,7 @@ Read `README.md` first. It holds the settled decisions and the open questions.
       the plan and grows or shrinks districts until every Object fits, and `dimensions.js` holds the sizes. `footprint.js`
       gives each Object's footprint.
     - `boundaries/`: each district's outline, and the street network labelled with the regions on either side.
-    - `objects/`: the Objects. `objects/style/ink/` is the current style: `building.js` (the building as a retained
+    - `objects/`: the Objects. `objects/ink/` is the current style: `building.js` (the building as a retained
       model), `tree.js` (the tree forms, drawn to sprites), `palette.js`. `crowns.js` is the crown budget.
     - `ground/`: the ground print: region colours, blocks and yards, roads by the road rule table, canals with quay walls,
       ponds, and bridges. `palette.js` and `road-rules.js` are its tables.

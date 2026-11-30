@@ -1,13 +1,9 @@
-// Draws layer L2: one stander for each placed session, in the chosen Object style.
-import { DEFAULT_STYLE, objectStyle } from './style/index.js';
+// Draws layer L2: one stander for each placed Object, in ink (ink/).
+import { inkObject } from './ink/index.js';
 import { crownsFor } from './crowns.js';
 
-export { DEFAULT_STYLE };
-
-export function paintObjects(records, styleName = DEFAULT_STYLE) {
-  const style = objectStyle(styleName);
+export function paintObjects(records) {
   // The crown budget is decided here, from every tree in the world, and each tree is drawn with what it gives.
   const crowns = crownsFor(records.filter((record) => record.type === 'tree').length);
-  return records.map((record) => style.object(record, { crowns }));
+  return records.map((record) => inkObject(record, { crowns }));
 }
-

@@ -1,15 +1,15 @@
-// Layer L0, the layout: the sessions grouped into Objects (world/aggregate.js), each placed on a real town. Pure: no
+// Layer L0, the layout: the sessions grouped into Objects (core/aggregate.js), each placed on a real town. Pure: no
 // DOM, no three.js.
 //
 // The town decides how many Objects there are: a window of one of the towns is chosen (town/choose.js), and the
 // sessions are joined until there is one Object for each of its buildings and trees, so everything drawn holds at
 // least one session. The themes split the town into regions, the heaviest at its centre, and inside each the most
 // important Objects take the largest buildings (town/regions.js, town/fit.js).
-import { groupSessions, groupToCount, prominence } from '../../world/aggregate.js';
-import { assignColours, mainColour } from '../../world/palette.js';
-import { objectHeight } from '../../world/object-details.js';
-import { compareText } from '../../world/text.js';
-import { typeFor } from '../../world/types.js';
+import { groupSessions, groupToCount, prominence } from '../../core/aggregate.js';
+import { assignColours, mainColour } from '../../core/palette.js';
+import { objectHeight } from '../../core/encode.js';
+import { compareText } from '../../core/text.js';
+import { typeFor } from '../../core/types.js';
 import { footprintOf } from './footprint.js';
 import { chooseTown } from './town/choose.js';
 import { planTown } from './town/fit.js';

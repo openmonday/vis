@@ -4,7 +4,7 @@
    Ported from the pocket-city kit (PolyForm Noncommercial 1.0.0, April Zhu); see NOTICE.md. */
 import {
   avg, dot, mix, sub, tone, vis,
-} from '../../app/projection.js';
+} from '../../render/projection.js';
 
 // Every dimension below is in metres; M turns a metre into a world unit, so a car stands in proportion to a building.
 export const M = 0.16;

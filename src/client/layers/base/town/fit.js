@@ -3,7 +3,7 @@
 // Pure: no DOM, no three.js. The same input always gives the same plan.
 //
 // Every building and every tree drawn holds an Object: the town is chosen and its sessions joined so the counts match
-// (choose.js, world/aggregate.js groupToCount). The themes split the town into compact regions (regions.js), the
+// (choose.js, core/aggregate.js groupToCount). The themes split the town into compact regions (regions.js), the
 // heaviest theme of buildings in the old town at its centre and the others round it. Inside a region, the most
 // important Objects take the largest buildings nearest its middle. The Objects of type tree take the town's trees
 // the same way, the trees thinned evenly to as many as there are Objects.
@@ -11,7 +11,7 @@
 // Returns { placements: Map<id, { x, z, turn, toRoad, footprint?, outline?, grow? }>, districts, bounds, focus, town },
 //   town: { name, attribution, ground: {...polygons}, routes, boats }
 // or null when the counts do not match: more Objects of type building than buildings, or of type tree than trees.
-import { compareText } from '../../../world/text.js';
+import { compareText } from '../../../core/text.js';
 import { townOutline } from './outline.js';
 import { dealByRank, partition } from './regions.js';
 
@@ -45,7 +45,7 @@ function edgesOf(polygons) {
   return edges;
 }
 
-// The most important first: the tallest (height says importance, world/object-details.js), then the most prominent.
+// The most important first: the tallest (height says importance, core/encode.js), then the most prominent.
 const byScore = (a, b) => (b.height ?? 0) - (a.height ?? 0) || (b.score ?? 0) - (a.score ?? 0) || compareText(a.id, b.id);
 
 // The themes of one kind in the order they take their places: the heaviest first.

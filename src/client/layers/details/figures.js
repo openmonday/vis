@@ -3,8 +3,8 @@
    Ported from the pocket-city kit (PolyForm Noncommercial 1.0.0, April Zhu); see NOTICE.md. */
 import {
   CAM_K, INK, depthOf, mix, soft,
-} from '../../app/projection.js';
-import { project } from '../../app/ink.js';
+} from '../../render/projection.js';
+import { project } from '../../render/ink.js';
 import { M } from './vehicles.js';
 
 const SKINS = ['#f0c5a1', '#dcaa82', '#c48d65', '#a87154', '#f6d2b4'].map(soft);
