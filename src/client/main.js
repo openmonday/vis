@@ -38,7 +38,7 @@ function groundAt(view, X, Y) {
 
 async function main() {
   const { summaries, mapping, warnings } = await readWorldData();
-  // The real town the world is laid out on (?town=portofino, gion, or none for the city plan).
+  // The real towns the world may be laid out on (?town=portofino for one, or all of them by default).
   const town = await loadTown(location.search);
 
   const canvas = $('world');

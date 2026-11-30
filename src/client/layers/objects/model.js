@@ -13,7 +13,7 @@ function middleDate(sessions = [], fallback) {
 // topic (world/aggregate.js); it carries them all, so the page can show them. The plan already stood every building
 // on a street, facing it (base point `turn` and `toRoad`); a building with a street side takes a use that may keep a
 // shop there, and its shop name is one of its sessions' keywords. Trees stand upright.
-export function buildObjects(_boundaries, { base }) {
+export function buildObjects({ base }) {
   // The date shade is one scale for the whole world, from its first session to its last, so a theme that began late
   // is darker than one that began early: the shades of two themes can be compared.
   const range = dateRange(base.points.flatMap(({ sessions = [], date }) => (sessions.length ? sessions.map((s) => s.date) : [date])));

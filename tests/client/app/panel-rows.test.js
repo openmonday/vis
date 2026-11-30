@@ -3,18 +3,18 @@ import { layerRows, themeRows, themeSwatch } from '../../../src/client/app/panel
 import { BUILDING_COLOURS, TREE_COLOURS, mainColour } from '../../../src/client/world/palette.js';
 
 describe('layerRows', () => {
-  const order = ['base', 'boundaries', 'objects', 'ground', 'details'];
+  const order = ['base', 'objects', 'ground', 'details'];
 
   it('lists every layer in order, includes every layer up to the top one, and selects the top one', () => {
     const rows = layerRows('objects', order);
     expect(rows.map((r) => r.id)).toEqual(order);
-    expect(rows.filter((r) => r.included).map((r) => r.id)).toEqual(['base', 'boundaries', 'objects']);
+    expect(rows.filter((r) => r.included).map((r) => r.id)).toEqual(['base', 'objects']);
     expect(rows.filter((r) => r.selected).map((r) => r.id)).toEqual(['objects']);
   });
 
   it('names every layer from the glossary', () => {
     const rows = layerRows('details', order);
-    expect(rows.map((r) => r.name)).toEqual(['Base', 'Boundaries', 'Objects', 'Ground', 'Details']);
+    expect(rows.map((r) => r.name)).toEqual(['Base', 'Objects', 'Ground', 'Details']);
   });
 });
 

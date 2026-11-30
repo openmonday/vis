@@ -1,18 +1,10 @@
-// Draws layer L0 into the flat sketch: the sessions as points, the districts the plan made, the street network as
-// centrelines, and each theme's centroid.
+// Draws the base layer into the flat sketch: the Objects as points in their theme's colour, sized by impact, and each
+// theme region's centroid.
 import { CAM_K, INK, PALS } from '../../app/projection.js';
 import { POINT_RADII } from './model.js';
 
-const rectRing = ({ minX, maxX, minZ, maxZ }, h) => [[minX, minZ, h], [maxX, minZ, h], [maxX, maxZ, h], [minX, maxZ, h]];
-
-export function paintBase(sketch, { points, centroids, districts, network, canals = [] }) {
+export function paintBase(sketch, { points, centroids }) {
   sketch.section();
-  sketch.path(canals.map((rect) => rectRing(rect, 0.01)), { fill: '#86c6cc', alpha: 0.5 });
-  for (const { rect } of districts) {
-    sketch.path([rectRing(rect, 0.02)], { stroke: INK, width: 1, strokeAlpha: 0.4, dash: [6, 5] });
-  }
-  sketch.path(network.map(({ path }) => path.map(({ x, z }) => [x, z, 0.02])),
-    { stroke: INK, width: 0.8, strokeAlpha: 0.25, closed: false });
   for (const point of points) {
     // The point never grows past the footprint it stands for, so two points stay apart as the Objects do.
     const r = Math.min(POINT_RADII[point.tier - 1], Math.min(point.footprint.w, point.footprint.d) / 2) * CAM_K;

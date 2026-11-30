@@ -1,5 +1,5 @@
 // Draws the ground of a world laid out on a real town (base/town/fit.js): its green, water, quays, pavements, squares
-// and roads, as the town's own polygons, in the same inks as the city plan's ground. Recorded once into the flat
+// and roads, as the town's own polygons, in the inks of the pocket-city kit. Recorded once into the flat
 // sketch, like the rest of the ground. Order, bottom up: green, water and its shade under the quay, sand, pavements and
 // squares, paths, roads, quays, then the road markings.
 import { INK, mix } from '../../app/projection.js';

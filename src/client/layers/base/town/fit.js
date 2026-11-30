@@ -8,14 +8,14 @@
 // important Objects take the largest buildings nearest its middle. The Objects of type tree take the town's trees
 // the same way, the trees thinned evenly to as many as there are Objects.
 //
-// Returns the same shape as the city plan (city/index.js), with `town` added for the ground and the details:
-//   town: { ground: {...polygons}, routes, boats, attribution }
+// Returns { placements: Map<id, { x, z, turn, toRoad, footprint?, outline?, grow? }>, districts, bounds, focus, town },
+//   town: { name, attribution, ground: {...polygons}, routes, boats }
 // or null when the counts do not match: more Objects of type building than buildings, or of type tree than trees.
 import { compareText } from '../../../world/text.js';
 import { townOutline } from './outline.js';
 import { dealByRank, partition } from './regions.js';
 
-const MARGIN = 0.9;            // open ground round the plot, as in the city plan
+const MARGIN = 0.9;            // open ground round the plot
 const GROW_MOST = 1.7;         // the most a session's tree grows to fill the room round it
 
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
@@ -139,10 +139,9 @@ export function planTown(nodes, town) {
   })).sort((a, b) => compareText(a.label, b.label));
 
   const half = town.half;
-  const city = { minX: -half, maxX: half, minZ: -half, maxZ: half };
   const bounds = { minX: -half - MARGIN, maxX: half + MARGIN, minZ: -half - MARGIN, maxZ: half + MARGIN };
   return {
-    placements, districts, blocks: [], plazas: [], ponds: [], canals: [], network: [], city, bounds,
+    placements, districts, bounds,
     focus: { x: focus[0], z: focus[1] },
     town: {
       name: town.name,

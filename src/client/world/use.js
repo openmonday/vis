@@ -16,7 +16,7 @@ function pick(weights, r) {
   return weights.at(-1)[0];
 }
 
-// The use of a building. street: true when the building faces a street (the city plan decides it).
+// The use of a building. street: true when the building faces a street (the town plan decides it).
 export function useFor(id, street) {
   const r = seededRandom(hashString(`${id}:use`))();
   return pick(street ? STREET_WEIGHTS : PLAIN_WEIGHTS, r);

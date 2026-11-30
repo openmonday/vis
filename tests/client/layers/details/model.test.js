@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { buildTownDetails } from '../../../../src/client/layers/details/town.js';
+import { buildDetails, routeAt } from '../../../../src/client/layers/details/model.js';
 import { seededRandom } from '../../../../src/client/world/hash.js';
 
-describe('buildTownDetails', () => {
+describe('buildDetails', () => {
   const town = {
     routes: [
       { kind: 'ped', p: [[0, 0], [10, 0], [10, 10]] },
@@ -11,7 +11,7 @@ describe('buildTownDetails', () => {
     ],
     boats: [{ x: 0, z: 0, a: 10, l: 1.2 }],
   };
-  const details = buildTownDetails(town, seededRandom(3));
+  const details = buildDetails(town, seededRandom(3));
 
   it('sends people along the walking routes and cars along the driving ones, there and back', () => {
     const kinds = new Set(details.movers.map(({ kind }) => kind));
@@ -22,8 +22,16 @@ describe('buildTownDetails', () => {
     }
   });
 
-  it('keeps the town\'s boats, and no plantings: every tree of the town holds a session', () => {
-    expect(details.plantings).toEqual([]);
+  it('keeps the town\'s boats', () => {
     expect(details.boats).toHaveLength(1);
+  });
+});
+
+describe('routeAt', () => {
+  const route = { points: [{ x: 0, z: 0 }, { x: 2, z: 0 }, { x: 0, z: 0 }], cum: [0, 2, 4], length: 4 };
+  it('reads the pose along a loop, wrapping round', () => {
+    expect(routeAt(route, 1)).toMatchObject({ x: 1, z: 0, heading: 0 });
+    expect(routeAt(route, 5)).toMatchObject({ x: 1, z: 0 });
+    expect(routeAt(route, 3).heading).toBeCloseTo(Math.PI);
   });
 });

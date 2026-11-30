@@ -13,11 +13,9 @@ export const TOWNS = Object.freeze({
 export const PREFERENCE = Object.freeze(['portofino', 'gion', 'hallstatt', 'vernazza', 'colmar', 'annecy']);
 // Bibury is only on request (?town=bibury): its 18 buildings leave most of the plate empty.
 
-// The towns named by the page's address: ?town=gion for one, ?town=none for the city plan, and by default every town
-// in order of preference.
+// The towns named by the page's address: ?town=gion for one, and by default every town in order of preference.
 export async function loadTown(search = '') {
   const name = new URLSearchParams(search).get('town');
-  if (name === 'none') return null;
   if (name && TOWNS[name]) return TOWNS[name]();
   return Promise.all(PREFERENCE.map((key) => TOWNS[key]()));
 }

@@ -1,18 +1,16 @@
-// Layer L0, the layout. The sessions are grouped into Objects (world/aggregate.js), and every Object is placed.
-// Pure: no DOM, no three.js.
+// Layer L0, the layout: the sessions grouped into Objects (world/aggregate.js), each placed on a real town. Pure: no
+// DOM, no three.js.
 //
-// On a real town (town/), the town decides how many Objects there are: a window of one of the towns is chosen
-// (town/choose.js), and the sessions are joined until there is one Object for each of its buildings and trees, so
-// everything drawn holds at least one session (town/fit.js places them). Without a town that fits, the sessions are
-// grouped by topic alone and the city plan (city/index.js) lays them out. Either way the most prominent Objects stand
-// nearest the centre, and the theme regions are the districts the layout makes for them.
+// The town decides how many Objects there are: a window of one of the towns is chosen (town/choose.js), and the
+// sessions are joined until there is one Object for each of its buildings and trees, so everything drawn holds at
+// least one session. The themes split the town into regions, the heaviest at its centre, and inside each the most
+// important Objects take the largest buildings (town/regions.js, town/fit.js).
 import { groupSessions, groupToCount, prominence } from '../../world/aggregate.js';
 import { assignColours, mainColour } from '../../world/palette.js';
 import { objectHeight } from '../../world/object-details.js';
 import { compareText } from '../../world/text.js';
 import { typeFor } from '../../world/types.js';
 import { footprintOf } from './footprint.js';
-import { planCity } from './city/index.js';
 import { chooseTown } from './town/choose.js';
 import { planTown } from './town/fit.js';
 
@@ -20,13 +18,12 @@ import { planTown } from './town/fit.js';
 export const POINT_RADII = Object.freeze([0.34, 0.46, 0.59, 0.71, 0.84]);
 // The share of the buildings, the most prominent, that are drawn as landmarks.
 const LANDMARK_SHARE = 0.1;
-const LANDMARK_WIDTH = 1.22;
 
 const byId = (a, b) => compareText(a.id, b.id);
 
-// The Objects with their sizes, prominence and landmarks. widen: whether a landmark is drawn wider than its height
-// makes it (only where the layout sizes the ground from the Objects).
-function sizeObjects(objects, types, widen) {
+// The Objects with their sizes, prominence and landmarks. The footprint is the one their own form would take; on the
+// town a building takes its building's instead, and a tree's is its crown, which may grow to fill the room round it.
+function sizeObjects(objects, types) {
   const scores = prominence(objects);
   const buildings = objects.filter(({ theme }) => types.get(theme).type === 'building')
     .sort((a, b) => scores.get(b.id) - scores.get(a.id) || compareText(a.id, b.id));
@@ -36,8 +33,7 @@ function sizeObjects(objects, types, widen) {
     const { type } = types.get(object.theme);
     const height = objectHeight(object.impact, object.count);
     const landmark = landmarks.has(object.id);
-    const base = footprintOf(type, height, object.id);
-    const footprint = landmark && widen ? { w: base.w * LANDMARK_WIDTH, d: base.d * LANDMARK_WIDTH } : base;
+    const footprint = footprintOf(type, height, object.id);
     return { ...object, type, height, landmark, footprint, score: scores.get(object.id) };
   });
 }
@@ -46,7 +42,7 @@ const nodesOf = (sized) => sized.map(({ id, theme, date, type, score, footprint,
   id, theme, date, type, score, height, ...footprint,
 }));
 
-// Lays the world out on the best window of the towns, or returns null when none fits (town/choose.js).
+// Lays the world out on the best window of the towns (town/choose.js).
 function onTown(summaries, types, towns) {
   const isTree = ({ theme }) => types.get(theme).type === 'tree';
   const trees = summaries.filter(isTree);
@@ -58,16 +54,18 @@ function onTown(summaries, types, towns) {
     treeSessions: trees.length,
     treeThemes: new Set(trees.map(({ theme }) => theme)).size,
   });
-  if (!choice) return null;
   const objects = [...groupToCount(buildings, choice.buildings), ...groupToCount(trees, choice.trees)].sort(byId);
-  const sized = sizeObjects(objects, types, false);
+  const sized = sizeObjects(objects, types);
   const plan = planTown(nodesOf(sized), choice.town);
-  return plan && { sized, plan };
+  if (!plan) throw new Error(`the town ${choice.town.name} has no room for ${sized.length} Objects`);
+  return { sized, plan };
 }
 
-// Every summary belongs to one Object, and every Object gets a point with a real position: the plan never rejects one.
-// town: a town template (town/), or a list of them; the world is laid out on the best window of them that fits.
+// Every summary belongs to one Object, and every Object gets a point with a real position.
+// town: a town template (town/), or a list of them; the world is laid out on the best window of them.
 export function buildBase(summaries, mapping, { town = null } = {}) {
+  const towns = town ? [town].flat() : [];
+  if (!towns.length) throw new Error('a world needs at least one town template to be laid out on');
   const types = new Map();
   const firstDates = new Map();
   for (const { theme, date } of [...summaries].sort((a, b) => compareText(a.date, b.date))) {
@@ -75,14 +73,7 @@ export function buildBase(summaries, mapping, { town = null } = {}) {
     if (!firstDates.has(theme)) firstDates.set(theme, date);
   }
   const families = assignColours([...types].map(([label, { type }]) => ({ label, type, date: firstDates.get(label) })));
-
-  const towns = town ? [town].flat() : [];
-  let laid = towns.length ? onTown(summaries, types, towns) : null;
-  if (!laid) {
-    const sized = sizeObjects(groupSessions(summaries), types, true);
-    laid = { sized, plan: planCity(nodesOf(sized)) };
-  }
-  const { sized, plan } = laid;
+  const { sized, plan } = onTown(summaries, types, towns);
 
   const points = sized.map((object) => {
     const { type, error } = types.get(object.theme);
@@ -107,6 +98,6 @@ export function buildBase(summaries, mapping, { town = null } = {}) {
     return { label, count: sessions, objects: members.length, x, z, top, colour: members[0]?.colour };
   });
 
-  const { districts, blocks, plazas, ponds, canals, network, city, bounds, focus, town: ground = null } = plan;
-  return { points, centroids, districts, blocks, plazas, ponds, canals, network, city, bounds, focus, families, town: ground };
+  const { districts, bounds, focus, town: ground } = plan;
+  return { points, centroids, districts, bounds, focus, families, town: ground };
 }

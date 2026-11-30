@@ -56,7 +56,20 @@ describe('chooseTown', () => {
     expect(choice.buildings).toBe(100);
   });
 
-  it('finds nothing for a world with no theme of buildings', () => {
-    expect(chooseTown([grid(6)], { ...demand(0), buildingThemes: 0 })).toBeNull();
+  it('keeps no buildings for a world with no theme of buildings', () => {
+    const choice = chooseTown([grid(6)], { ...demand(0, 5), buildingThemes: 0 });
+    expect(choice.buildings).toBe(0);
+    expect(choice.town.buildings).toHaveLength(0);
+    expect(choice.trees).toBe(5);
+  });
+
+  it('keeps only as many buildings as there are sessions, the nearest the middle, when no window has so few', () => {
+    const choice = chooseTown([grid(10)], demand(3));
+    expect(choice.buildings).toBe(3);
+    expect(choice.town.buildings).toHaveLength(3);
+  });
+
+  it('throws when no town has trees enough for the themes of trees', () => {
+    expect(() => chooseTown([grid(3)], { ...demand(6, 50), treeThemes: 50 })).toThrow(/no town has room/);
   });
 });

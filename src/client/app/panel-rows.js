@@ -4,7 +4,7 @@ import { compareText } from '../world/text.js';
 
 // The name of each layer, from the glossary. Keyed by layer id.
 export const LAYER_NAMES = Object.freeze({
-  base: 'Base', boundaries: 'Boundaries', objects: 'Objects', ground: 'Ground', details: 'Details',
+  base: 'Base', objects: 'Objects', ground: 'Ground', details: 'Details',
 });
 
 // One row per layer, in order, bottom first. The world shows every layer up to the top one: those are included, and

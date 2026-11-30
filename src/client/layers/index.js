@@ -1,22 +1,15 @@
 import { buildBase } from './base/model.js';
-import { buildBoundaries } from './boundaries/model.js';
 import { buildDetails } from './details/model.js';
-import { buildGround } from './ground/model.js';
 import { buildObjects } from './objects/model.js';
 
-function groundFromObjects(objects, { base, boundaries }) {
-  return buildGround(objects.map(({ theme, type, family }) => ({ theme, type, family })), boundaries, base);
-}
-
-// Draw order is build order. Each builder after base receives the previous result, a lookup of lower results (for
-// example, a ground builder can read both Objects and their boundaries), and the session summaries (the Objects read
-// their keywords from them).
+// The layers show how the world is made, one step on another: the sessions laid out as points (base), the Objects
+// that stand on them (objects), the town's streets, water and green round them (ground), and the people, cars and
+// boats (details). Each builder after base receives the previous result and a lookup of lower results.
 const LAYERS = [
   { id: 'base', build: buildBase },
-  { id: 'boundaries', build: buildBoundaries },
-  { id: 'objects', build: (previous, results, summaries) => buildObjects(previous, results, summaries) },
-  { id: 'ground', build: groundFromObjects },
-  { id: 'details', build: (ground, results) => buildDetails(ground, results) },
+  { id: 'objects', build: (_base, results) => buildObjects(results) },
+  { id: 'ground', build: (_objects, { base }) => base.town.ground },
+  { id: 'details', build: (_ground, { base }) => buildDetails(base.town) },
 ];
 const ORDER = LAYERS.map(({ id }) => id);
 export const LAYER_ORDER = ORDER;
@@ -29,7 +22,7 @@ export function visibleLayers(top, order = ORDER) {
   return order.slice(0, index + 1);
 }
 
-// options: { town }, a town template to lay the world out on (layers/base/town/fit.js); none for the city plan.
+// options: { town }, the town templates to lay the world out on (layers/base/town/fit.js).
 export function buildLayers(top, summaries, mapping, options = {}) {
   const highest = visibleLayers(top).at(-1);
   let previous, results = {};

@@ -41,13 +41,25 @@ function mixOf(town, box) {
   return { water: water / total, green: green / total };
 }
 
+// The town with only its `count` buildings nearest its middle: for a world with fewer sessions of buildings than any
+// window holds buildings, so that every building drawn still holds one.
+function keepNearest(town, count) {
+  if (town.buildings.length <= count) return town;
+  const n = town.buildings.length;
+  const mid = town.focus ?? [town.buildings.reduce((s, b) => s + b.c[0], 0) / n, town.buildings.reduce((s, b) => s + b.c[1], 0) / n];
+  const near = (b) => Math.hypot(b.c[0] - mid[0], b.c[1] - mid[1]);
+  return { ...town, buildings: [...town.buildings].sort((a, b) => near(a) - near(b)).slice(0, count) };
+}
+
 // demand: { buildingSessions, buildingThemes, naturalBuildings, treeSessions, treeThemes }.
-// Returns { town (cropped), buildings, trees, score } for the best window of all the towns, or null when none fits.
+// Returns { town (cropped), buildings, trees, score } for the best window of all the towns. A window fits when it
+// holds no fewer buildings than themes of buildings and no more than their sessions, and enough trees for the themes
+// of trees. When none fits, the window with the fewest buildings over the sessions is taken, and only as many of its
+// buildings as there are sessions are kept. Throws when no town has trees enough for the themes of trees.
 export function chooseTown(towns, demand) {
   const { buildingSessions, buildingThemes, naturalBuildings, treeSessions, treeThemes } = demand;
-  if (buildingThemes === 0) return null;
   const natural = buildingSessions / Math.max(1, naturalBuildings);
-  let best = null;
+  let best = null, fallback = null;
   for (const town of towns) {
     for (let k = 0; k < SIZES; k++) {
       const share = 1 - ((1 - LEAST) * k) / (SIZES - 1);
@@ -58,23 +70,36 @@ export function chooseTown(towns, demand) {
         for (const cz of offsets) {
           const box = { minX: cx - half, maxX: cx + half, minZ: cz - half, maxZ: cz + half };
           const { buildings, trees } = countIn(town, box);
-          if (buildings < buildingThemes || buildings > buildingSessions) continue;
-          if (trees < treeThemes) continue;
-          const joined = buildingSessions / buildings;
+          if (buildings < buildingThemes || trees < treeThemes) continue;
+          const window = { cx, cz, half };
+          if (buildings > buildingSessions) {
+            const over = buildings - buildingSessions;
+            if (!fallback || over < fallback.over || (over === fallback.over && share > fallback.share)) {
+              fallback = { over, share, source: town, window, trees: Math.min(trees, treeSessions) };
+            }
+            continue;
+          }
+          const joined = buildingSessions / Math.max(1, buildings);
           const plain = 2 * share * share
-            - 0.5 * Math.abs(Math.log(joined / natural))
+            - (buildingSessions ? 0.5 * Math.abs(Math.log(joined / natural)) : 0)
             - 0.2 * Math.hypot(cx, cz) / town.half;
           // Water and green add at most 0.6: a window that cannot win with them is not sampled.
           if (best && plain + 0.6 <= best.score + 1e-9) continue;
           const { water, green } = mixOf(town, box);
           const score = plain + (water > 0.04 ? 0.3 : 0) + (green > 0.1 ? 0.3 : 0);
           if (!best || score > best.score + 1e-9) {
-            best = { score, source: town, window: { cx, cz, half }, buildings, trees: Math.min(trees, treeSessions) };
+            best = { score, source: town, window, buildings, trees: Math.min(trees, treeSessions) };
           }
         }
       }
     }
   }
-  if (!best) return null;
-  return { town: cropTown(best.source, best.window), buildings: best.buildings, trees: best.trees, score: best.score };
+  if (best) return { town: cropTown(best.source, best.window), buildings: best.buildings, trees: best.trees, score: best.score };
+  if (fallback) {
+    return {
+      town: keepNearest(cropTown(fallback.source, fallback.window), buildingSessions),
+      buildings: buildingSessions, trees: fallback.trees, score: -Infinity,
+    };
+  }
+  throw new Error(`no town has room for ${buildingThemes} themes of buildings and ${treeThemes} themes of trees`);
 }
