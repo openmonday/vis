@@ -1,4 +1,4 @@
-// The town plan: the layout of the world on a real town (a town template, scripts/town-from-scene.mjs). The town's
+// The town plan: the layout of the world on a real town (a town template, scripts/towns/from-scene.mjs). The town's
 // streets, squares, water and green are kept as they are; its buildings and trees are the places the Objects take.
 // Pure: no DOM, no three.js. The same input always gives the same plan.
 //

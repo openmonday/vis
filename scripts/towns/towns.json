@@ -1,0 +1,36 @@
+{
+  "note": "The town templates in src/client/towns/. Built by scripts/towns/build.mjs; see scripts/towns/README.md. fetch: where and how much fetch_osm.py downloads (size in metres, a margin is added). plot: the square, fixed (plot.py --slide 0), as plot.py chose it the first time. prep: extra prep.py arguments. boatGap: metres kept between the illustrative boats (0: all). example: a pocket-city example scene, used as it is.",
+  "towns": {
+    "portofino": { "example": "portofino", "boatGap": 0 },
+    "gion": { "example": "gion", "boatGap": 0 },
+    "hallstatt": {
+      "fetch": { "lat": 47.5622, "lon": 13.649, "size": 220 },
+      "plot": { "lat": 47.5621533, "lon": 13.648975, "rotate": -20, "size": 220 },
+      "drive": "right", "prep": [], "boatGap": 0
+    },
+    "vernazza": {
+      "fetch": { "lat": 44.135, "lon": 9.683, "size": 220 },
+      "plot": { "lat": 44.1350497, "lon": 9.6829988, "rotate": 1, "size": 220 },
+      "drive": "right", "prep": ["--green-open", "9"], "boatGap": 0
+    },
+    "colmar": {
+      "fetch": { "lat": 48.0733, "lon": 7.3585, "size": 220 },
+      "plot": { "lat": 48.0733, "lon": 7.3585, "rotate": -29, "size": 220 },
+      "drive": "right", "prep": [], "boatGap": 0
+    },
+    "bibury": {
+      "fetch": { "lat": 51.759, "lon": -1.833, "size": 260 },
+      "plot": { "lat": 51.7588804, "lon": -1.8335408, "rotate": 29, "size": 260 },
+      "drive": "left", "prep": [], "boatGap": 0
+    },
+    "annecy": {
+      "fetch": { "lat": 45.8987, "lon": 6.128, "size": 220 },
+      "plot": { "lat": 45.8985539, "lon": 6.127304, "rotate": 20, "size": 200 },
+      "drive": "right", "prep": [], "boatGap": 22
+    }
+  },
+  "rejected": {
+    "burano": "45.4858, 12.417, 200 m: the houses are mapped as whole blocks, 20 of 40 cut by the edge, 2 trees.",
+    "giethoorn": "52.7232, 6.0785 (village) and 52.7385, 6.079: 14 to 15 buildings and no trees in a 220 m square."
+  }
+}

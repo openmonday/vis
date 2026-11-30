@@ -55,9 +55,10 @@ Read `README.md` first. It holds the settled decisions and the open questions.
       and, on a real town, its harbour boats (`town.js`, `boats.js`).
     - `base/town/`: laying the world out on a real town: `crop.js` cuts a window of a template, `choose.js` picks the
       town and window that fit the sessions, `fit.js` places one Object on every building and tree.
-  - `towns/`: the real-town templates (OpenStreetMap, made by `scripts/town-from-scene.mjs`) and `loadTown`.
+  - `towns/`: the real-town templates (OpenStreetMap, made by `scripts/towns/from-scene.mjs`) and `loadTown`.
   - `NOTICE.md`: credits the drawing kit the ink style is ported from, and its licence.
-- `scripts/`: developer tooling. It holds the Vite data plugin and the comparison scripts. It is neither page code nor tests.
+- `scripts/`: developer tooling. It holds the Vite data plugin, the comparison scripts, and `towns/`: the scripts that
+  build the real-town templates from OpenStreetMap (see `scripts/towns/README.md`). It is neither page code nor tests.
 - `tests/pipeline/` and `tests/client/`: tests, mirroring `src/`.
 - `skill/`: the summarizing skill. It is kept here once and linked into each agent CLI (Claude Code, Codex, pi). `.agents/skills/` holds the skills used for developing this project, not the summarizing skill.
 - `data/`: local only, excluded in `.git/info/exclude`.

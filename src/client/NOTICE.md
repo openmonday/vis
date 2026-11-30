@@ -28,9 +28,10 @@ regions, roads) rather than a city of buildings.
 ## Town templates
 
 `towns/*.json` are real towns, made from **OpenStreetMap** data by the Pocket City skill's own layout scripts
-(`fetch_osm.py`, `plot.py`, `prep.py`: no AI is involved in them), then cut down and scaled to world units by
-`scripts/town-from-scene.mjs`. `towns/portofino.json` and `towns/gion.json` are the skill's example scenes
-(`assets/examples/portofino`, `assets/examples/gion`).
+(`fetch_osm.py`, `plot.py`, `prep.py`: no AI is involved in them), cleaned before prep and then cut down and scaled to world units by
+`scripts/towns/from-scene.mjs`. `towns/portofino.json` and `towns/gion.json` are the skill's example scenes
+(`assets/examples/portofino`, `assets/examples/gion`); Hallstatt, Vernazza, Colmar, Bibury and Annecy were fetched
+and prepared the same way.
 
 > Map data © OpenStreetMap contributors, available under the Open Database Licence (ODbL).
 > <https://www.openstreetmap.org/copyright>
