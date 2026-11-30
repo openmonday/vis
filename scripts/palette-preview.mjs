@@ -13,4 +13,8 @@ body{font:13px system-ui;background:#f3efe6;color:#4a443c;padding:24px} .r{displ
 .n{width:130px} .c{width:64px;height:40px;border-radius:6px;font-size:10px;display:flex;align-items:end;justify-content:center;color:#0007}
 .g{width:18px} h3{margin:18px 0 6px;font-weight:600}</style>
 <h3>Theme colours, in the order themes take them: early → late</h3>${THEME_COLOURS.map(row).join('')}`;
-writeFileSync(process.argv[2] ?? '.context/palette.html', html);
+if (!process.argv[2]) {
+  console.error('usage: node scripts/palette-preview.mjs <out.html>');
+  process.exit(1);
+}
+writeFileSync(process.argv[2], html);

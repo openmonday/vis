@@ -1,13 +1,13 @@
 // Exports, for each named town as the world is laid out on it, the ground ring each building Object is drawn on, the
 // real ring of the town building it stands on, and the town's roads; check-drawn.py measures them. Developer tooling.
 //
-//   node scripts/towns/check-drawn.mjs [--data data/synthetic/world] [--out .context/towns-work/drawn.json] town ...
-//   .context/venv/bin/python scripts/towns/check-drawn.py .context/towns-work/drawn.json
+//   node scripts/towns/check-drawn.mjs [--data data/synthetic/world] [--out data/towns-work/drawn.json] town ...
+//   python3 scripts/towns/check-drawn.py data/towns-work/drawn.json
 import fs from 'node:fs';
 const argv = process.argv.slice(2);
 const option = (key, fallback) => (argv.includes(key) ? argv.splice(argv.indexOf(key), 2)[1] : fallback);
 const dir = option('--data', 'data/synthetic/world');
-const outFile = option('--out', '.context/towns-work/drawn.json');
+const outFile = option('--out', 'data/towns-work/drawn.json');
 const { buildBase } = await import('../../src/client/layers/base/model.js');
 const { frameOf } = await import('../../src/client/layers/objects/ink/building.js');
 const all = fs.readdirSync(dir + '/summaries').map((d) => JSON.parse(fs.readFileSync(`${dir}/summaries/${d}/summary.json`)));

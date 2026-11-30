@@ -1,7 +1,7 @@
 """Checks a town template for buildings that stand in water: the share of each whole building's footprint that lies
-in the template's water. Developer tooling; needs shapely (the Python the pocket-city scripts use).
+in the template's water. Developer tooling; needs shapely.
 
-  .context/venv/bin/python scripts/towns/check-water.py src/client/towns/*.json [--map out-dir]
+  python3 scripts/towns/check-water.py src/client/towns/*.json [--map out-dir]
 
 With --map, also draws each town as an SVG: the buildings, with the water over them, half clear, so a building under
 water shows through it.

@@ -7,14 +7,14 @@ involved: the map is fetched, cleaned, cut to a square and converted, by these s
 
 ```sh
 node scripts/towns/build.mjs                 # every town in towns.json, into src/client/towns/
-node scripts/towns/build.mjs annecy --check  # one town, into .context/towns-work/annecy/town.json only
+node scripts/towns/build.mjs annecy --check  # one town, into data/towns-work/annecy/town.json only
 node scripts/towns/build.mjs annecy --fetch  # download the map again
-.context/venv/bin/python scripts/towns/check-water.py src/client/towns/*.json --map .context/towns-work/water-maps
+python3 scripts/towns/check-water.py src/client/towns/*.json --map data/towns-work/water-maps
 ```
 
-Needs a checkout of the pocket-city skill (`POCKET_CITY`, default `.context/reference/pocket-city`) and a Python with
-shapely (`PYTHON`, default `.context/venv/bin/python`; `python3 -m venv .context/venv && .context/venv/bin/pip install
-shapely`). Work files go to `TOWNS_WORK` (default `.context/towns-work/<name>/`), which stays local.
+Needs a checkout of the pocket-city skill (set `POCKET_CITY` to its folder) and a Python with shapely (`PYTHON`,
+default `python3`; `pip install shapely`). Work files go to `TOWNS_WORK` (default `data/towns-work/<name>/`), in the
+local `data/` folder, which is not committed.
 
 ## Steps
 

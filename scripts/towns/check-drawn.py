@@ -2,13 +2,13 @@
 the real outlines, on the roads (drawn, and for the real outlines), and the pairs of buildings that overlap by more
 than 2% of the smaller one (drawn, and real). Needs shapely.
 
-  .context/venv/bin/python scripts/towns/check-drawn.py .context/towns-work/drawn.json
+  python3 scripts/towns/check-drawn.py data/towns-work/drawn.json
 """
 import json
 import sys
 from shapely.geometry import Polygon
 from shapely.ops import unary_union
-d = json.load(open(sys.argv[1] if len(sys.argv) > 1 else '.context/towns-work/drawn.json'))
+d = json.load(open(sys.argv[1] if len(sys.argv) > 1 else 'data/towns-work/drawn.json'))
 P = lambda r: Polygon(r).buffer(0)
 for name, t in d.items():
     roads = unary_union([Polygon(p[0], p[1:]).buffer(0) for p in t['roads']]) if t['roads'] else Polygon()

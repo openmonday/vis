@@ -61,9 +61,8 @@ Read `README.md` first. It holds the settled decisions and the open questions.
   - `data/summaries/<id>/`: promoted sessions. Each holds `summary.json` and its SVG images.
   - `data/mapping.json`: theme labels mapped to Object types.
   - `data/synthetic/`: fabricated session summaries and SVG images for demos and tests, like raw logs.
-- `.context/`: local workspace. Not committed. Holds specs, tasks, research, and reference checkouts.
 
 ## Working method
 
-- Use the terms in `.context/GLOSSARY.md`. If a term is missing or in conflict, ask before inventing one.
+- Use the domain terms this README and the code already use. If a term is missing or in conflict, ask before inventing one.
 - Before adding a dependency or using an unfamiliar framework feature, search for existing solutions and check current documentation (Context7 where available).

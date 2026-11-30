@@ -8,8 +8,8 @@
 // (from-scene.mjs) into src/client/towns/<name>.json, and print its counts and draw a top-view preview. With --check
 // the template is written to the work directory only. A pocket-city example town is converted from its scene as it is.
 //
-// The pocket-city scripts are not part of this repository: POCKET_CITY points at a checkout of the skill
-// (default .context/reference/pocket-city), and PYTHON at a Python with shapely (default .context/venv/bin/python).
+// The pocket-city scripts are not part of this repository: POCKET_CITY must point at a checkout of the skill, and
+// PYTHON at a Python with shapely (default: python3). Work files go to data/towns-work (local, not committed).
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -17,9 +17,10 @@ import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '../..');
-const POCKET = resolve(root, process.env.POCKET_CITY ?? '.context/reference/pocket-city');
-const PYTHON = resolve(root, process.env.PYTHON ?? '.context/venv/bin/python');
-const WORK = resolve(root, process.env.TOWNS_WORK ?? '.context/towns-work');
+if (!process.env.POCKET_CITY) throw new Error('set POCKET_CITY to a checkout of the pocket-city skill');
+const POCKET = resolve(process.env.POCKET_CITY);
+const PYTHON = process.env.PYTHON ?? 'python3';
+const WORK = resolve(root, process.env.TOWNS_WORK ?? 'data/towns-work');
 
 const args = process.argv.slice(2);
 const fetchAgain = args.includes('--fetch');

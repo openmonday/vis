@@ -80,4 +80,4 @@ On the page: drag to turn, shift-drag or right-drag to move, scroll to zoom towa
 
 ## Working on this project
 
-See `AGENTS.md`. The domain terms are in `.context/GLOSSARY.md`.
+See `AGENTS.md`.
