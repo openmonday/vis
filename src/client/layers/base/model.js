@@ -7,7 +7,7 @@
 // grouped by topic alone and the city plan (city/index.js) lays them out. Either way the most prominent Objects stand
 // nearest the centre, and the theme regions are the districts the layout makes for them.
 import { groupSessions, groupToCount, prominence } from '../../world/aggregate.js';
-import { assignFamilies, mainColour } from '../../world/families.js';
+import { assignColours, mainColour } from '../../world/palette.js';
 import { objectHeight } from '../../world/object-details.js';
 import { compareText } from '../../world/text.js';
 import { typeFor } from '../../world/types.js';
@@ -74,7 +74,7 @@ export function buildBase(summaries, mapping, { town = null } = {}) {
     if (!types.has(theme)) types.set(theme, typeFor(theme, mapping));
     if (!firstDates.has(theme)) firstDates.set(theme, date);
   }
-  const families = assignFamilies([...types].map(([label, { type }]) => ({ label, type, date: firstDates.get(label) })));
+  const families = assignColours([...types].map(([label, { type }]) => ({ label, type, date: firstDates.get(label) })));
 
   const towns = town ? [town].flat() : [];
   let laid = towns.length ? onTown(summaries, types, towns) : null;
@@ -88,10 +88,11 @@ export function buildBase(summaries, mapping, { town = null } = {}) {
     const { type, error } = types.get(object.theme);
     const family = families.get(object.theme);
     const { x, z, turn, toRoad, footprint: placed = null, outline = null, grow = 1 } = plan.placements.get(object.id);
-    // On a real town the building is the town's own: its footprint is the building's, and its height is kept in
-    // proportion to it, so a small house never becomes a needle. A tree there may grow to fill the room round it.
+    // On a real town the building is the town's own: its footprint is the building's. Its height is the Object's
+    // alone, so height says importance and nothing else; the most important Objects took the largest buildings
+    // (town/regions.js), so a tall building stands on a wide footprint. A tree there may grow to fill the room round it.
     const footprint = placed ?? { w: object.footprint.w * grow, d: object.footprint.d * grow };
-    const height = placed ? Math.min(object.height, 0.8 + 2.2 * Math.sqrt(placed.w * placed.d)) : object.height * grow;
+    const height = placed ? object.height : object.height * grow;
     return {
       ...object, x, z, turn, toRoad, footprint, outline, height, type, error, tier: object.impact, family, colour: mainColour(family),
     };
@@ -102,7 +103,8 @@ export function buildBase(summaries, mapping, { town = null } = {}) {
     const x = members.reduce((sum, point) => sum + point.x, 0) / members.length;
     const z = members.reduce((sum, point) => sum + point.z, 0) / members.length;
     const sessions = members.reduce((sum, point) => sum + point.count, 0);
-    return { label, count: sessions, objects: members.length, x, z };
+    const top = Math.max(0, ...members.map((point) => (point.type === 'tree' ? point.height * 1.1 : point.height)));
+    return { label, count: sessions, objects: members.length, x, z, top, colour: members[0]?.colour };
   });
 
   const { districts, blocks, plazas, ponds, canals, network, city, bounds, focus, town: ground = null } = plan;

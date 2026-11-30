@@ -123,6 +123,26 @@
     .note-more { margin-top: 3px; font-size: 11.5px; color: var(--muted); }
     .note-hint { margin-top: 6px; padding-top: 5px; border-top: 1px solid var(--rule); font-size: 11px; color: var(--faint); }
 
+    /* The key under the theme regions: the date ramp and the height. */
+    .legend { margin: 8px 8px 2px; padding-top: 9px; border-top: 1px solid rgb(0 0 0 / .07); font-size: 11px; color: var(--muted); }
+    .legend-row { display: flex; align-items: center; gap: 8px; }
+    .legend-ramp { flex: 1; height: 8px; border-radius: 4px;
+                   background: linear-gradient(90deg, oklch(.88 .025 70), oklch(.72 .045 60), oklch(.55 .06 50)); }
+    .legend-ends { justify-content: space-between; margin: 4px 0 8px; font-size: 10px; }
+    .legend-ends span:nth-child(2) { text-align: center; flex: 1; }
+    .legend-bars { display: inline-flex; align-items: end; gap: 2px; height: 12px; }
+    .legend-bars i { width: 4px; background: oklch(.7 .03 60); border-radius: 1px; }
+    .legend-bars i:nth-child(1) { height: 5px; } .legend-bars i:nth-child(2) { height: 8px; } .legend-bars i:nth-child(3) { height: 12px; }
+    @media (max-width: 640px) { .legend { display: none; } }
+
+    /* The names of the theme regions, over the world. */
+    #labels { position: fixed; inset: 0; z-index: 1; pointer-events: none; overflow: hidden; }
+    .region-label { position: absolute; left: 0; top: 0; display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px 3px 7px;
+                    border-radius: 999px; background: rgb(251 249 244 / .88); box-shadow: 0 1px 3px rgb(60 50 40 / .18);
+                    font-size: 12px; font-weight: 600; color: #3f3a33; white-space: nowrap; }
+    .region-label .dot { width: 9px; height: 9px; border-radius: 50%; }
+    .region-label .count { font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums; }
+
     /* The Q&A sheet: the sessions of the Object clicked, on the right, outside the panel so the world does not move. */
     #inspector { position: fixed; z-index: 3; top: 20px; right: 20px; width: 360px; max-height: calc(100dvh - 40px);
                  display: flex; flex-direction: column; padding: 10px 6px 6px; border-radius: 12px; background: var(--sheet);
@@ -188,6 +208,11 @@
         <span class="tally" id="tally"></span>
       </div>
       <ul class="regions" id="themes"></ul>
+      <div class="legend" aria-label="Key">
+        <div class="legend-row"><span class="legend-ramp" aria-hidden="true"></span></div>
+        <div class="legend-row legend-ends"><span id="legend-from"></span><span>lighter is earlier, darker is later</span><span id="legend-to"></span></div>
+        <div class="legend-row legend-note"><span class="legend-bars" aria-hidden="true"><i></i><i></i><i></i></span>taller is more important</div>
+      </div>
     </section>
 
     <section class="sheet" id="foot" aria-live="polite">
@@ -195,6 +220,7 @@
       <ul id="problems"></ul>
     </section>
   </aside>
+  <div id="labels" aria-hidden="true"></div>
   <div id="note" hidden></div>
   <aside id="inspector" tabindex="-1" aria-labelledby="inspector-theme" hidden>
     <div class="inspector-head">

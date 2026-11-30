@@ -13,6 +13,7 @@ import { makeCameraRig } from './app/camera.js';
 import { paintPaper } from './app/paper.js';
 import { fitScale, setViewport, viewOf } from './app/projection.js';
 import { project } from './app/ink.js';
+import { createRegionLabels } from './app/labels.js';
 import { coveredInsets, createPanel, describeProblems, listInto } from './app/hud.js';
 import { layerRows, themeRows } from './app/panel-rows.js';
 import { readWorldData } from './data/read.js';
@@ -95,6 +96,7 @@ async function main() {
       width, height, dpr, yaw: cam.yaw, pitch: cam.pitch, target: cam.target, bounds, zoom: cam.zoom, inset,
     });
     lastView = viewOf();
+    labels.place(lastView);
     const highlight = { hover, selected: inspected };
     const stale = painter.paint({ key: cameraKey(cam, { width, height, dpr }), viewport, scene, highlight });
     if (stale) dirty = true;
@@ -120,6 +122,8 @@ async function main() {
       return;
     }
     results = buildLayers(view, summaries, mapping, { town });
+    labels.set(results.base.centroids);
+    legend(results.base.points);
     scene = buildScene({ visible: visibleLayers(view), results, style: DEFAULT_STYLE });
     // Objects are shown only from the objects layer up; below it nothing can be hovered or opened.
     objectsById = new Map(visibleLayers(view).includes('objects') ? (results.objects ?? []).map((record) => [record.id, record]) : []);
@@ -134,6 +138,15 @@ async function main() {
     }
     bounds = next;
     dirty = true;
+  }
+
+  // The names of the regions over the world, and the key to the colours and heights.
+  const labels = createRegionLabels($('labels'));
+  function legend(points) {
+    const dates = points.flatMap(({ sessions = [] }) => sessions.map(({ date }) => date)).sort();
+    const month = (date) => new Date(`${date}T00:00:00Z`).toLocaleDateString(undefined, { month: 'short', year: 'numeric', timeZone: 'UTC' });
+    $('legend-from').textContent = dates.length ? month(dates[0]) : '';
+    $('legend-to').textContent = dates.length ? month(dates.at(-1)) : '';
   }
 
   // The hover note and the Q&A sheet.

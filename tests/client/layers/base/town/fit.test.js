@@ -38,12 +38,21 @@ describe('planTown', () => {
     expect(new Set(spots).size).toBe(spots.length);
   });
 
-  it('gives the heaviest theme of buildings the places nearest the centre', () => {
-    const reach = (prefix) => Math.max(...nodes.filter(({ id }) => id.startsWith(prefix))
-      .map(({ id }) => Math.hypot(plan.placements.get(id).x, plan.placements.get(id).z)));
-    const near = (prefix) => Math.min(...nodes.filter(({ id }) => id.startsWith(prefix))
-      .map(({ id }) => Math.hypot(plan.placements.get(id).x, plan.placements.get(id).z)));
-    expect(reach('a')).toBeLessThanOrEqual(near('b') + 1e-9);
+  it('gives the heaviest theme of buildings the middle of the town, and each theme one compact region', () => {
+    const at = (prefix) => nodes.filter(({ id, type }) => id.startsWith(prefix) && type !== 'tree').map(({ id }) => plan.placements.get(id));
+    const middle = (list) => [list.reduce((s, p) => s + p.x, 0) / list.length, list.reduce((s, p) => s + p.z, 0) / list.length];
+    const [core, side] = [middle(at('a')), middle(at('b'))];
+    expect(Math.hypot(...core)).toBeLessThan(Math.hypot(...side));
+    // compact: each building is nearer its own theme's middle than the other's, nearly always
+    const own = [...at('a').map((p) => [p, core, side]), ...at('b').map((p) => [p, side, core])]
+      .filter(([p, mine, other]) => Math.hypot(p.x - mine[0], p.z - mine[1]) <= Math.hypot(p.x - other[0], p.z - other[1]));
+    expect(own.length).toBeGreaterThanOrEqual(0.9 * (at('a').length + at('b').length));
+  });
+
+  it('gives the most important Objects of a theme its largest buildings', () => {
+    const side = nodes.filter(({ id, type }) => id.startsWith('b') && type !== 'tree').sort((a, b) => b.height - a.height);
+    const area = (id) => { const { footprint } = plan.placements.get(id); return footprint.w * footprint.d; };
+    expect(area(side[0].id)).toBeGreaterThanOrEqual(area(side.at(-1).id));
   });
 
   it('names a district for each theme, the heaviest theme of buildings the core', () => {

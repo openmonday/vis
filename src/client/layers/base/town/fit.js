@@ -3,17 +3,17 @@
 // Pure: no DOM, no three.js. The same input always gives the same plan.
 //
 // Every building and every tree drawn holds an Object: the town is chosen and its sessions joined so the counts match
-// (choose.js, world/aggregate.js groupToCount). The town has a centre (its focus). The heaviest theme of buildings
-// takes the buildings nearest it, its old town; the other themes take the rest in wedges round the centre, so each
-// theme stays in one piece of the town. Inside a theme, the most prominent Objects take the places nearest the
-// centre, and the tallest the largest buildings. The Objects of type tree take the town's trees the same way, the
-// trees thinned evenly to as many as there are Objects.
+// (choose.js, world/aggregate.js groupToCount). The themes split the town into compact regions (regions.js), the
+// heaviest theme of buildings in the old town at its centre and the others round it. Inside a region, the most
+// important Objects take the largest buildings nearest its middle. The Objects of type tree take the town's trees
+// the same way, the trees thinned evenly to as many as there are Objects.
 //
 // Returns the same shape as the city plan (city/index.js), with `town` added for the ground and the details:
 //   town: { ground: {...polygons}, routes, boats, attribution }
 // or null when the counts do not match: more Objects of type building than buildings, or of type tree than trees.
 import { compareText } from '../../../world/text.js';
 import { townOutline } from './outline.js';
+import { dealByRank, partition } from './regions.js';
 
 const MARGIN = 0.9;            // open ground round the plot, as in the city plan
 const GROW_MOST = 1.7;         // the most a session's tree grows to fill the room round it
@@ -45,49 +45,8 @@ function edgesOf(polygons) {
   return edges;
 }
 
-// Splits places, sorted by angle round the focus, into consecutive runs of the given sizes. The cut starts at the
-// widest gap between neighbouring angles, so no run wraps round the back of another.
-function wedges(places, focus, sizes) {
-  const angle = (p) => Math.atan2(p.at[1] - focus[1], p.at[0] - focus[0]);
-  const sorted = places.map((p) => [p, angle(p)]).sort((a, b) => a[1] - b[1] || compareText(a[0].key, b[0].key));
-  let start = 0, widest = -1;
-  for (let i = 0; i < sorted.length; i++) {
-    const next = sorted[(i + 1) % sorted.length][1] + (i + 1 === sorted.length ? 2 * Math.PI : 0);
-    if (next - sorted[i][1] > widest) {
-      widest = next - sorted[i][1];
-      start = (i + 1) % sorted.length;
-    }
-  }
-  const ring = [...sorted.slice(start), ...sorted.slice(0, start)].map(([p]) => p);
-  const out = [];
-  let at = 0;
-  for (const size of sizes) {
-    out.push(ring.slice(at, at + size));
-    at += size;
-  }
-  return out;
-}
-
-// Gives each item of one theme a place: the items best first, each to the free place with the lowest cost.
-function assign(items, places, cost) {
-  const free = new Set(places);
-  const out = new Map();
-  for (const item of items) {
-    let best = null, bestCost = Infinity;
-    for (const place of free) {
-      const c = cost(item, place);
-      if (c < bestCost || (c === bestCost && compareText(place.key, best.key) < 0)) {
-        best = place;
-        bestCost = c;
-      }
-    }
-    free.delete(best);
-    out.set(item.id, best);
-  }
-  return out;
-}
-
-const byScore = (a, b) => (b.score ?? 0) - (a.score ?? 0) || compareText(a.id, b.id);
+// The most important first: the tallest (height says importance, world/object-details.js), then the most prominent.
+const byScore = (a, b) => (b.height ?? 0) - (a.height ?? 0) || (b.score ?? 0) - (a.score ?? 0) || compareText(a.id, b.id);
 
 // The themes of one kind in the order they take their places: the heaviest first.
 function themesOf(nodes) {
@@ -121,25 +80,14 @@ export function planTown(nodes, town) {
   const treeNodes = nodes.filter(({ type }) => type === 'tree');
   if (buildingNodes.length > whole.length || treeNodes.length > town.trees.length) return null;
 
-  // Buildings: the ones nearest the centre go to the heaviest theme, the rest in wedges. With as many Objects as
-  // buildings, every building is taken.
-  const places = whole.map((b, i) => ({ key: `b${String(i).padStart(4, '0')}`, at: b.c, b, size: Math.sqrt(b.L * b.W) }))
-    .sort((a, b) => dist(a.at, focus) - dist(b.at, focus) || compareText(a.key, b.key));
-  const taken = places.slice(0, buildingNodes.length);
+  // Buildings: every building is taken. The themes split the town into regions (regions.js), and inside each the most
+  // important Objects take the largest buildings nearest its middle.
+  const places = whole.map((b, i) => ({ key: `b${String(i).padStart(4, '0')}`, at: b.c, b, size: b.L * b.W }));
   const buildingThemes = themesOf(buildingNodes);
-  const groups = new Map();
-  if (buildingThemes.length) {
-    const [core, ...rest] = buildingThemes;
-    groups.set(core.label, taken.slice(0, core.items.length));
-    const parts = wedges(taken.slice(core.items.length), focus, rest.map(({ items }) => items.length));
-    rest.forEach(({ label }, i) => groups.set(label, parts[i]));
-  }
-  const tallest = Math.max(1e-6, ...buildingNodes.map(({ height = 1 }) => height));
+  const groups = partition(places, buildingThemes.map(({ label, items }) => ({ label, count: items.length })), focus);
   const placeOf = new Map();
   for (const { label, items } of buildingThemes) {
-    const got = assign(items, groups.get(label), (item, place) => dist(place.at, focus)
-      - 1.6 * place.size * ((item.height ?? 1) / tallest));
-    for (const [id, place] of got) placeOf.set(id, place);
+    for (const [id, place] of dealByRank(items, groups.get(label))) placeOf.set(id, place);
   }
 
   const edges = edgesOf([...town.roads, ...town.walk, ...town.paths]);
@@ -172,17 +120,17 @@ export function planTown(nodes, town) {
   }
   if (chosen.length < treeNodes.length) return null;
   const treeThemes = themesOf(treeNodes);
-  const treeParts = wedges(chosen, focus, treeThemes.map(({ items }) => items.length));
-  treeThemes.forEach(({ label, items }, i) => {
-    groups.set(label, treeParts[i]);
-    for (const [id, place] of assign(items, treeParts[i], (_, p) => dist(p.at, focus))) {
+  const woods = partition(chosen, treeThemes.map(({ label, items }) => ({ label, count: items.length })), focus);
+  for (const { label, items } of treeThemes) {
+    groups.set(label, woods.get(label));
+    for (const [id, place] of dealByRank(items, woods.get(label))) {
       // A tree with room round it grows to fill it: a thinned wood keeps its cover with fewer, larger crowns.
       const room = Math.min(...chosen.filter((other) => other !== place).map((other) => dist(other.at, place.at)), Infinity);
       const width = items.find((item) => item.id === id).w ?? 1;
       const grow = Number.isFinite(room) ? Math.max(1, Math.min(GROW_MOST, (room * 1.05) / width)) : 1;
       placements.set(id, { x: place.at[0], z: place.at[1], turn: 0, toRoad: null, grow });
     }
-  });
+  }
 
   const kinds = new Map(nodes.map(({ theme, type }) => [theme, type === 'tree' ? 'park' : 'blocks']));
   const core = buildingThemes[0]?.label ?? null;

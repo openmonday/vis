@@ -1,5 +1,5 @@
 // The rows of the page panel, as plain data: the layer rows and the theme regions. Pure: no DOM, no three.js.
-import { mainColour } from '../world/families.js';
+import { mainColour } from '../world/palette.js';
 import { compareText } from '../world/text.js';
 
 // The name of each layer, from the glossary. Keyed by layer id.
@@ -14,7 +14,7 @@ export function layerRows(top, order) {
   return order.map((id, i) => ({ id, name: LAYER_NAMES[id] ?? id, included: i <= index, selected: i === index }));
 }
 
-// The swatch of a theme: the main colour of its family (world/families.js), round for a theme of trees and square for
+// The swatch of a theme: the main colour of its palette entry (world/palette.js), round for a theme of trees and square for
 // one of buildings.
 export function themeSwatch(family, type) {
   const tree = type === 'tree';

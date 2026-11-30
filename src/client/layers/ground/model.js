@@ -1,6 +1,6 @@
 // Layer L3, the ground: the colour of each theme region's ground, the surface of every road, and the water. Pure: no
 // DOM, no three.js. It does not change the Objects.
-import { mainColour } from '../../world/families.js';
+import { mainColour } from '../../world/palette.js';
 import { ROADS } from '../base/city/dimensions.js';
 import { roadRule } from './road-rules.js';
 
