@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  dateRange, dateShade, detailFor, HEIGHT_MAX, HEIGHT_MIN, heightFor,
+  dateRange, dateShade, encodeObjects, HEIGHT_MAX, HEIGHT_MIN, heightFor, middleDate,
 } from '../../../src/client/core/encode.js';
 
 describe('heightFor', () => {
@@ -53,11 +53,31 @@ describe('dateRange', () => {
   });
 });
 
-describe('detailFor', () => {
-  it('gives height from impact and shade from date', () => {
-    const region = { minDate: '2026-01-01', maxDate: '2026-01-03' };
-    const d = detailFor({ date: '2026-01-02', impact: 5 }, region);
-    expect(d).toEqual({ height: HEIGHT_MAX, shade: 0.5 });
+describe('middleDate', () => {
+  it('is the mean of the sessions\' dates', () => {
+    expect(middleDate([{ date: '2026-01-01' }, { date: '2026-01-05' }])).toBe('2026-01-03');
   });
 });
 
+describe('encodeObjects', () => {
+  const object = (id, theme, date, impact, count = 1) => ({
+    id, theme, date, impact, count, weight: impact * count,
+    sessions: Array.from({ length: count }, () => ({ date })),
+  });
+  const objects = [object('a', 'Code', '2026-01-01', 5, 3), object('b', 'Code', '2026-03-01', 1), object('t', 'Garden', '2026-02-01', 3)];
+  const palettes = new Map([['Code', { name: 'c', hue: 40, chroma: 0.1, turn: 0 }], ['Garden', { name: 'g', hue: 140, chroma: 0.1, turn: 0 }]]);
+  const encoded = new Map(encodeObjects(objects, (theme) => (theme === 'Garden' ? 'tree' : 'building'), palettes).map((o) => [o.id, o]));
+
+  it('gives the height from importance, and the shade from the date on one scale for the whole world', () => {
+    expect(encoded.get('a').height).toBeGreaterThan(encoded.get('b').height);
+    expect(encoded.get('a').shade).toBe(0);
+    expect(encoded.get('b').shade).toBe(1);
+    expect(encoded.get('t').shade).toBeCloseTo(31 / 59);
+  });
+
+  it('gives each Object its theme\'s palette entry and type, and makes the most prominent building a landmark', () => {
+    expect(encoded.get('t')).toMatchObject({ type: 'tree', palette: palettes.get('Garden') });
+    expect(encoded.get('a').landmark).toBe(true);
+    expect(encoded.get('b').landmark).toBe(false);
+  });
+});

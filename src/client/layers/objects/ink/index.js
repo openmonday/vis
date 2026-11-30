@@ -79,14 +79,14 @@ export function inkObject(record, { crowns = FULL_CROWN } = {}) {
 }
 
 function inkStander({
-  id, type, family, height, shade, x, z, turn = 0, use = null, toRoad = null, name = null, footprint = null, outline = null,
+  id, type, palette: entry, height, shade, x, z, turn = 0, use = null, toRoad = null, name = null, footprint = null, outline = null,
   landmark = false,
 }, { crowns }) {
   const variant = variantFor(id);
   const h = height * variant.scale;
 
   if (type === 'tree') {
-    const palette = treePalette(family, shade, variant.seed);
+    const palette = treePalette(entry, shade, variant.seed);
     return treeStander({ key: `object:${id}`, x, z, h, seed: variant.seed, palette, crowns });
   }
 
@@ -105,7 +105,7 @@ function inkStander({
     // A pitched roof rises at about thirty degrees from its eaves, so a wide building gets a low roof, not a pyramid.
     const roofH = Math.min(h - p.wallH, (Math.min(w, d) / 2) * 0.58);
     const wallH = roof === 'flat' ? h - 0.03 : h - roofH;
-    const palette = buildingPalette(family, shade, variant.seed);
+    const palette = buildingPalette(entry, shade, variant.seed);
     const ground = corners.map(([a, b]) => [a, b]);
     return modelStander({
       key: `object:${id}`,

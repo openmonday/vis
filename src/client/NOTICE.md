@@ -20,10 +20,9 @@ regions, roads) rather than a city of buildings.
 | `layers/details/figures.js` | `assets/kit/streetFigures.js`, `assets/kit/models.js`, `assets/kit/city.js` — `pfig`, `pstick`, `ball`, the head and dress shapes, `pedestrian`, the skin and clothing palettes |
 | `layers/details/render.js` | `assets/kit/streetFigures.js` — `carDraw`, the sorting of the small parts |
 | `layers/ground/palette.js` | `assets/kit/city.js` — the ground palette (`PAL`) |
-| `layers/ground/render.js` | `assets/kit/city.js` — the water (`waterInk`, `waterRipples`): the wash along the banks, the light and dark ripples, the quay coping and its shadow on the water, the cut of the plate at the water (`paintSingaporeGround`, `paintGroundInk`) |
 | `layers/scene.js` | `assets/kit/city.js` — the printed base card (`stamp('ground')`, the slab and its contact shadow) |
 | `layers/details/boats.js` | `assets/kit/city.js` — `BOATS`: the moored boats' hull, sheer stripe, deck and cover |
-| `layers/ground/town.js` | `assets/kit/city.js` — `cityGround`: the order and inks of a real town's ground (green, water, pavements, roads, quays, markings) |
+| `layers/ground/town.js` | `assets/kit/city.js` — `cityGround`: the order and inks of a real town's ground (green, water, pavements, roads, quays, markings); the water (`waterInk`, `waterRipples`): the wash, the light and dark ripples, the quay's shadow on the water |
 
 ## Town templates
 
@@ -36,8 +35,9 @@ and prepared the same way.
 > Map data © OpenStreetMap contributors, available under the Open Database Licence (ODbL).
 > <https://www.openstreetmap.org/copyright>
 
-The retained drawing core (`render/ink.js`, `render/sprites.js`), the city plan (`layers/base/city/`) and the fitting of
-sessions to a town (`layers/base/town/`, `core/aggregate.js`) are this project's own code. They follow the conventions of the kit's projection (the same ink widths and shading) but copy none of its
+The retained drawing core (`render/ink.js`, `render/sprites.js`, `render/painter.js`), the fitting of sessions to a town
+(`layers/base/town/`, `core/aggregate.js`), the encoding and the palette (`core/encode.js`, `core/palette.js`) and the
+page (`ui/`) are this project's own code. They follow the conventions of the kit's projection (the same ink widths and shading) but copy none of its
 drawing loop.
 
 ## Licence

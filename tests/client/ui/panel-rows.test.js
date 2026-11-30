@@ -19,22 +19,22 @@ describe('layerRows', () => {
 });
 
 describe('themeSwatch', () => {
-  it('is round for trees and square for buildings, in the family\'s main colour', () => {
+  it('is round for trees and square for buildings, in its palette\'s main colour', () => {
     expect(themeSwatch(TREE_COLOURS[0], 'tree')).toEqual({ colour: mainColour(TREE_COLOURS[0]), shape: 'round' });
     expect(themeSwatch(BUILDING_COLOURS[0], 'building')).toEqual({ colour: mainColour(BUILDING_COLOURS[0]), shape: 'square' });
   });
 
-  it('is grey for a theme with no family', () => {
+  it('is grey for a theme with no palette entry', () => {
     expect(themeSwatch(undefined, null).colour).toMatch(/^#[0-9a-f]{6}$/);
   });
 });
 
 describe('themeRows', () => {
   const points = [
-    { theme: 'Gardening', type: 'tree', family: TREE_COLOURS[1] },
-    { theme: 'Gardening', type: 'tree', family: TREE_COLOURS[1] },
+    { theme: 'Gardening', type: 'tree', palette: TREE_COLOURS[1] },
+    { theme: 'Gardening', type: 'tree', palette: TREE_COLOURS[1] },
     { theme: 'Cooking', type: null },
-    { theme: 'Books', type: 'building', family: BUILDING_COLOURS[2] },
+    { theme: 'Books', type: 'building', palette: BUILDING_COLOURS[2] },
   ];
   const centroids = [
     { label: 'Cooking', count: 1, x: 0, z: 0 },

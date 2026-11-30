@@ -16,9 +16,9 @@ export function layerRows(top, order) {
 
 // The swatch of a theme: the main colour of its palette entry (core/palette.js), round for a theme of trees and square for
 // one of buildings.
-export function themeSwatch(family, type) {
+export function themeSwatch(palette, type) {
   const tree = type === 'tree';
-  return { colour: family ? mainColour(family) : '#c6ccce', shape: tree ? 'round' : 'square' };
+  return { colour: palette ? mainColour(palette) : '#c6ccce', shape: tree ? 'round' : 'square' };
 }
 
 // One row per theme region: its session count, its swatch and its district, to fly to.
@@ -29,7 +29,7 @@ export function themeRows({ points, centroids, districts }) {
   const rows = centroids.map(({ label, count }) => ({
     label,
     count,
-    swatch: themeSwatch(first.get(label)?.family, first.get(label)?.type),
+    swatch: themeSwatch(first.get(label)?.palette, first.get(label)?.type),
     rect: districts.find((d) => d.label === label).rect,
   }));
   return rows.sort((a, b) => b.count - a.count || compareText(a.label, b.label));
