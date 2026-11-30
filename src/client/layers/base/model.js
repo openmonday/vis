@@ -87,13 +87,13 @@ export function buildBase(summaries, mapping, { town = null } = {}) {
   const points = sized.map((object) => {
     const { type, error } = types.get(object.theme);
     const family = families.get(object.theme);
-    const { x, z, turn, toRoad, footprint: placed = null, grow = 1 } = plan.placements.get(object.id);
+    const { x, z, turn, toRoad, footprint: placed = null, outline = null, grow = 1 } = plan.placements.get(object.id);
     // On a real town the building is the town's own: its footprint is the building's, and its height is kept in
     // proportion to it, so a small house never becomes a needle. A tree there may grow to fill the room round it.
     const footprint = placed ?? { w: object.footprint.w * grow, d: object.footprint.d * grow };
     const height = placed ? Math.min(object.height, 0.8 + 2.2 * Math.sqrt(placed.w * placed.d)) : object.height * grow;
     return {
-      ...object, x, z, turn, toRoad, footprint, height, type, error, tier: object.impact, family, colour: mainColour(family),
+      ...object, x, z, turn, toRoad, footprint, outline, height, type, error, tier: object.impact, family, colour: mainColour(family),
     };
   });
 

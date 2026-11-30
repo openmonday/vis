@@ -13,7 +13,8 @@ export function buildObjects(_boundaries, { base }) {
   }
   const ranges = new Map([...datesByTheme].map(([theme, dates]) => [theme, dateRange(dates)]));
   return base.points.map(({
-    id, theme, type, error, date, height, family, x, z, footprint, sessions, count, landmark, score, turn = 0, toRoad = null,
+    id, theme, type, error, date, height, family, x, z, footprint, outline = null, sessions, count, landmark, score, turn = 0,
+    toRoad = null,
   }) => {
     const shade = dateShade(date, ranges.get(theme));
     const record = { id, theme, type, error, height, shade, family, x, z, footprint, sessions, count, landmark, score };
@@ -22,6 +23,6 @@ export function buildObjects(_boundaries, { base }) {
     // A landmark keeps its ground floor for its own hall, never a shop.
     const use = landmark ? 'office' : useFor(id, street);
     const keywords = [...new Set(sessions.flatMap((session) => session.keywords ?? []))];
-    return { ...record, street, turn, toRoad, use, name: shopNameFor(id, use, keywords) };
+    return { ...record, outline, street, turn, toRoad, use, name: shopNameFor(id, use, keywords) };
   });
 }

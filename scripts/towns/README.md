@@ -26,6 +26,7 @@ shapely`). Work files go to `TOWNS_WORK` (default `.context/towns-work/<name>/`)
 | prep | pocket-city `prep.py` | makes the scene in metres: buildings, roads, water, trees, routes, boats |
 | convert | `from-scene.mjs` | keeps what the client needs, in world units (0.16 to the metre); thins the boats |
 | check | `counts.mjs`, `preview.mjs`, `check-water.py` | counts, a top-view SVG, and the buildings standing in water |
+| check | `check-drawn.mjs`, `check-drawn.py` | the world laid out on a town: drawn buildings off their outlines, on roads, overlapping |
 
 `towns.json` lists every town with the exact arguments, so a template can be made again. A town is added by fetching
 it, choosing the square with `plot.py` (without `--slide 0`, so it can move to keep famous buildings whole), and
@@ -48,5 +49,11 @@ prep.py takes three kinds of map data as open water where there is none; `clean-
 
 After cleaning, no whole building is more than 5% in water except four of Hallstatt's lakeside boathouses, which do
 stand over the lake.
+
+## Buildings drawn into each other
+
+`from-scene.mjs` leaves out a building that lies inside another (a part or a double mapped as a building), and each
+Object is drawn on its building's own outline (`src/client/layers/base/town/outline.js`), not on a made-up plan in
+its box: a box is larger than an irregular building and ran into its neighbours and over the street.
 
 Map data © OpenStreetMap contributors, ODbL. pocket-city: PolyForm Noncommercial 1.0.0; see `src/client/NOTICE.md`.

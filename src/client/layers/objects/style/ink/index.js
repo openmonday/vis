@@ -79,7 +79,10 @@ export function inkObject(record, { crowns = FULL_CROWN } = {}) {
   return stander;
 }
 
-function inkStander({ id, type, family, height, shade, x, z, turn = 0, use = null, toRoad = null, name = null, footprint = null, landmark = false, pitched = false }, { crowns }) {
+function inkStander({
+  id, type, family, height, shade, x, z, turn = 0, use = null, toRoad = null, name = null, footprint = null, outline = null,
+  landmark = false, pitched = false,
+}, { crowns }) {
   const variant = variantFor(id);
   const h = height * variant.scale;
 
@@ -92,13 +95,17 @@ function inkStander({ id, type, family, height, shade, x, z, turn = 0, use = nul
     const p = buildingParams(h, variant);
     // The plan reserved the footprint; the building fills it (a landmark's is wider than its height alone makes it).
     const w = footprint?.w ?? p.w, d = footprint?.d ?? p.d;
-    const ring = landmark ? outlineRing('rect', w, d, variant.seed) : outlineRing(outlineKind(id), w, d, variant.seed);
+    // A town's building keeps its own outline (base/town/outline.js); a building of the city plan takes a made-up one.
+    const ring = outline ? outline.ring
+      : landmark ? outlineRing('rect', w, d, variant.seed) : outlineRing(outlineKind(id), w, d, variant.seed);
     const frame = frameOf({ x, z, turn });
     const corners = ring.map(([a, b]) => frame.W([a, b, 0]));
     // The roof kind (building.js) decides the wall height: a pitched roof sits on the full wall, a flat one on a parapet.
     // A landmark always has a hipped roof.
-    const kind = roofKind(ring, variant.seed);
-    const roof = landmark ? 'hipped' : pitched && kind === 'flat' ? (variant.seed & 1 ? 'hipped' : 'gabled') : kind;
+    // A town's outline that is neither a box nor square wings can only take a flat roof.
+    const kind = outline?.form === 'flat' ? 'flat' : roofKind(ring, variant.seed);
+    const roof = outline?.form === 'flat' ? 'flat'
+      : landmark ? (ring.length === 4 ? 'hipped' : 'wings') : pitched && kind === 'flat' ? (variant.seed & 1 ? 'hipped' : 'gabled') : kind;
     // A pitched roof rises at about thirty degrees from its eaves, so a wide building gets a low roof, not a pyramid.
     const roofH = Math.min(h - p.wallH, (Math.min(w, d) / 2) * 0.58);
     const wallH = roof === 'flat' ? h - 0.03 : h - roofH;

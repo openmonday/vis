@@ -13,6 +13,7 @@
 //   town: { ground: {...polygons}, routes, boats, attribution }
 // or null when the counts do not match: more Objects of type building than buildings, or of type tree than trees.
 import { compareText } from '../../../world/text.js';
+import { townOutline } from './outline.js';
 
 const MARGIN = 0.9;            // open ground round the plot, as in the city plan
 const GROW_MOST = 1.7;         // the most a session's tree grows to fill the room round it
@@ -147,7 +148,7 @@ export function planTown(nodes, town) {
     const { b } = placeOf.get(node.id);
     placements.set(node.id, {
       x: b.c[0], z: b.c[1], turn: Math.atan2(b.ax[1], b.ax[0]), toRoad: towardStreet(b.c, edges),
-      footprint: { w: b.L, d: b.W },
+      footprint: { w: b.L, d: b.W }, outline: townOutline(b),
     });
   }
 
