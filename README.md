@@ -64,7 +64,7 @@ The town templates are made by `scripts/towns/` from OpenStreetMap with the pock
 
 Drawing is retained: each building and the whole ground are recorded once in world space (`render/ink.js`) and only projected by each paint. Trees are drawn to sprites that are reused across nearby views (`render/sprites.js`). While the camera stays still, the static world is cached as one frame, and each animation frame paints only the movers (`render/painter.js`).
 
-On the page: drag to turn, shift-drag or right-drag to move, scroll to zoom toward the pointer, hover an Object for its note, click it for its Q&A. `?town=portofino` (or `gion`, `hallstatt`, `vernazza`, `colmar`, `annecy`, `bibury`) lays the world on one town; by default the best fit of them is taken.
+On the page: drag to turn, shift-drag or right-drag to move, scroll to zoom toward the pointer, hover an Object for its note, click it for its Q&A. `?town=portofino` (or `gion`, `hallstatt`, `vernazza`, `colmar`, `annecy`, `bibury`) lays the world on one town. Without the parameter, the best fit of the default candidates is taken; Bibury is opt-in.
 
 ## Scope
 
@@ -77,6 +77,18 @@ On the page: drag to turn, shift-drag or right-drag to move, scroll to zoom towa
 **Out of v1**
 - Tracking whether a conversation is progressing or going in circles
 - Renaming, merging, or splitting regions by hand
+
+## Local town demos
+
+```sh
+npm run demo:towns
+```
+
+This opens one browser tab per town, each using its existing dataset under `data/synthetic/<town>/` (`summaries/`
+and `mapping.json`). These demo files are local, not part of the checkout, and the command does not generate or
+modify them. The terminal prints the local URLs; press Ctrl+C to stop all demo servers.
+
+To open only one, run `VIS_DATA=synthetic/gion npm run dev` and add `?town=gion` to the dev server's URL.
 
 ## Working on this project
 

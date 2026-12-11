@@ -56,7 +56,7 @@ Read `README.md` first. It holds the settled decisions and the open questions.
   neither page code nor tests.
 - `tests/pipeline/` and `tests/client/`: tests, mirroring `src/`.
 - `skill/`: the summarizing skill. It is kept here once and linked into each agent CLI (Claude Code, Codex, pi). `.agents/skills/` holds the skills used for developing this project, not the summarizing skill.
-- `data/`: local only, excluded in `.git/info/exclude`.
+- `data/`: local only, excluded in `.gitignore`.
   - `data/staging/`: drafts written by agents, one directory per session.
   - `data/summaries/<id>/`: promoted sessions. Each holds `summary.json` and its SVG images.
   - `data/mapping.json`: theme labels mapped to Object types.

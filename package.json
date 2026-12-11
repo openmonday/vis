@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "demo:towns": "node scripts/towns/open-demos.mjs",
     "test": "vitest run"
   },
   "devDependencies": {
