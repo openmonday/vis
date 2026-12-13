@@ -1,68 +1,27 @@
-# Agent Guidelines
+# 使用合成数据演示小镇
 
-Read `README.md` first. It holds the settled decisions and the open questions.
+在项目根目录运行 `npm ci` 安装依赖。
 
-## Decisions
+演示使用本地的 `data/synthetic/<town>/`。每座小镇都需要 `mapping.json` 和至少一个 `summaries/<id>/summary.json`。这些数据不随仓库分发，启动命令也不会自动生成。若提示 `Missing local demo datasets`，请补齐列出的目录，或单独启动已有数据的小镇。
 
-- Do not decide any item in the README's "Open questions" section silently. Ask the user first.
-- Do not constrain visual design. The session summary contract covers session data only. Do not add fixed visual vocabularies, material lists, or layout rules unless the user asks for them. Exceptions, both asked for by the user: the Object types in `data/mapping.json`, and the theme palette in `src/client/core/palette.js` (every Object colour comes from it).
-- Changes to the session summary file shape must be discussed with the user before they are made.
+## 演示全部小镇
 
-## Architecture rules
+```sh
+npm run demo:towns
+```
 
-- The client never calls an AI model. It only reads session summaries and the mapping file.
-- The pipeline is the only component that writes to `data/summaries/` and `data/mapping.json`.
-- Agents write session drafts only to `data/staging/`. The pipeline validates them and promotes them.
-- The pipeline and client share nothing except those files.
-- A layer's `model.js` stays pure: no DOM, no three.js. Its `render.js` draws the result.
-- Raw logs and demo output stay local. Do not commit them or publish them.
+命令会在浏览器中为 7 座小镇各打开一个标签页，并在终端打印访问地址。
 
-## Folder layout
+## 只演示一座小镇
 
-- `src/pipeline/`: the pipeline. Raw logs become session summaries.
-  - `adapters/`: one reader per raw log format.
-  - `session/`: the Session record and its extraction helpers (SVG, date, text).
-  - `draft/`: draft validation and promotion from staging to summaries.
-  - `mapping.js`: the mapping file, the only writer of theme-to-type entries.
-- `src/client/`: the client. It reads session summaries and renders the world. `main.js` composes the page.
-  - `data/`: reads and checks the summaries and the mapping file.
-  - `core/`: the shared rules, pure. `aggregate.js` joins sessions into Objects; `encode.js` is the encoding (theme
-    to colour, importance to height, date to shade, the landmarks); `palette.js` is the only source of Object colours,
-    designed in OKLCH (`colour.js`); `types.js` maps themes to Object types; `size.js`, `use.js`, `hash.js`, `text.js`.
-  - `towns/`: the real-town templates (OpenStreetMap, made by `scripts/towns/`) and `loadTown`.
-  - `layers/`: the steps the world is made in, shown one on another by the layer switcher: `base` (the sessions laid
-    out as points), `objects` (the buildings and trees on them), `ground` (the town's streets, water and green),
-    `details` (people, cars, boats). Each layer holds `model.js` (pure data) and `render.js` (records the result into
-    a sketch). `index.js` builds the stack; `scene.js` builds the scene the painter draws.
-    - `base/`: the layout. `town/choose.js` picks the town and the window of it that fit the sessions (`crop.js` cuts
-      it), `town/regions.js` splits it into theme regions, `town/fit.js` places one Object on every building and tree,
-      `town/outline.js` gives each building its own outline. `footprint.js` gives a tree its crown's footprint.
-    - `objects/`: the Objects. `ink/` draws them: `building.js` (the building as a retained model), `tree.js` (the tree
-      forms, drawn to sprites), `palette.js` (their inks, from `core/palette.js`). `crowns.js` is the crown budget.
-    - `ground/`: the town's ground (`town.js`) and the shadows; `palette.js` holds its inks.
-    - `details/`: the moving people and cars (`model.js` sends them along the town's routes, `figures.js` and
-      `vehicles.js` draw them) and the harbour boats (`boats.js`).
-  - `render/`: the drawing core. `projection.js` (the camera projection, shading and the ink kit's shape primitives;
-    ported, see NOTICE.md), `ink.js` (retained ink: a `Sketch` records a drawing once in world space, `drawModel`
-    replays it for any camera), `sprites.js` (drawings rendered once and reused for nearby views; trees use it),
-    `markup.js`, `painter.js` (one frame; caches the still world while the camera rests), `order.js` (the depth order
-    of standing parts), `sheets.js` (roof and paving textures), `paper.js`.
-  - `ui/`: the page. `panel.js` and `panel-rows.js` (the layer switcher, the theme regions and the key), `inspector.js`
-    and `inspect.js` (the hover note and the Q&A sheet), `labels.js` (the region names over the world), `pick.js` (what
-    is under the pointer), `camera.js` (orbit, pan and zoom).
-  - `NOTICE.md`: credits the drawing kit the ink style is ported from, the map data, and their licences.
-- `scripts/`: developer tooling. It holds the Vite data plugin, `palette-preview.mjs` (draws the theme palette), and
-  `towns/`: the scripts that build the real-town templates from OpenStreetMap (see `scripts/towns/README.md`). It is
-  neither page code nor tests.
-- `tests/pipeline/` and `tests/client/`: tests, mirroring `src/`.
-- `skill/`: the summarizing skill. It is kept here once and linked into each agent CLI (Claude Code, Codex, pi). `.agents/skills/` holds the skills used for developing this project, not the summarizing skill.
-- `data/`: local only, excluded in `.gitignore`.
-  - `data/staging/`: drafts written by agents, one directory per session.
-  - `data/summaries/<id>/`: promoted sessions. Each holds `summary.json` and its SVG images.
-  - `data/mapping.json`: theme labels mapped to Object types.
-  - `data/synthetic/`: fabricated session summaries and SVG images for demos and tests, like raw logs.
+以 Portofino 为例：
 
-## Working method
+```sh
+VIS_DATA=synthetic/portofino npm run dev
+```
 
-- Use the domain terms this README and the code already use. If a term is missing or in conflict, ask before inventing one.
-- Before adding a dependency or using an unfamiliar framework feature, search for existing solutions and check current documentation (Context7 where available).
+在终端打印的本地地址后加上 `?town=portofino`，例如 `http://localhost:5173/?town=portofino`。以终端实际显示的端口为准。
+
+切换小镇时，同时替换 `VIS_DATA` 和 `?town=` 中的名称。可选名称：`portofino`、`gion`、`hallstatt`、`vernazza`、`colmar`、`bibury`、`annecy`。
+
+在运行命令的终端按 `Ctrl+C` 停止演示。
