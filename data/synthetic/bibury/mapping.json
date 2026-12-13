@@ -1,0 +1,19 @@
+{
+  "types": [
+    "tree",
+    "building"
+  ],
+  "themes": {
+    "咖啡烘焙": "building",
+    "插画设计": "building",
+    "建筑设计": "building",
+    "家常料理": "building",
+    "花园种植": "building",
+    "城市摄影": "tree",
+    "徒步路线": "tree",
+    "水彩写生": "tree",
+    "音乐创作": "tree",
+    "阅读笔记": "tree",
+    "旅行规划": "tree"
+  }
+}
